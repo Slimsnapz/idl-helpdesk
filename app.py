@@ -299,7 +299,6 @@ def index():
     )
     db.commit()
 
-    # Unified subject line so human replies and automated updates stay in one thread
     base_subject = f"[{ticket_code}] IDL IT Support — {category}"
 
     # 1. Notify IT Support Inbox
@@ -309,14 +308,14 @@ def index():
     it_text_body = (
         "New IT Support Ticket Logged at Integrated Dairies Limited (IDL)\n"
         "================================================================\n"
-        f"Ticket ID:   {ticket_code}\n"
-        f"Priority:    {priority}\n"
-        f"Category:    {category}\n"
-        f"Location:    {location}\n"
-        f"Staff:       {staff_name} ({department})\n"
-        f"Email:       {staff_email}\n"
-        f"Asset Tag:   {asset_tag or 'Not provided'}\n"
-        f"Screenshot:  {'Attached to this email' if attachment_filename else 'None'}\n\n"
+        f"Ticket ID:     {ticket_code}\n"
+        f"Priority:      {priority}\n"
+        f"Category:      {category}\n"
+        f"Location:      {location}\n"
+        f"Staff:         {staff_name} ({department})\n"
+        f"Email:         {staff_email}\n"
+        f"Serial Number: {asset_tag or 'Not provided'}\n"
+        f"Screenshot:    {'Attached to this email' if attachment_filename else 'None'}\n\n"
         "ISSUE DESCRIPTION:\n"
         f"{description}\n\n"
         f"Manage Ticket in Command Center: {admin_url}\n"
@@ -361,7 +360,7 @@ def index():
                         <td style="padding: 6px 0;"><a href="mailto:{html.escape(staff_email)}">{html.escape(staff_email)}</a></td>
                     </tr>
                     <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Asset Tag:</strong></td>
+                        <td style="padding: 6px 0; color: #6c757d;"><strong>Serial Number:</strong></td>
                         <td style="padding: 6px 0;">{html.escape(asset_tag) if asset_tag else 'Not provided'}</td>
                     </tr>
                 </table>
@@ -414,7 +413,6 @@ def index():
         message_id=staff_thread_id,
     )
 
-    # Post/Redirect/Get: store one-time confirmation in session and redirect to GET /
     session["submitted_ticket"] = {
         "code": ticket_code,
         "email": staff_email,
@@ -486,7 +484,6 @@ def track_reply():
     )
     db.commit()
 
-    # Thread the staff follow-up directly into the IT alert email conversation
     admin_url = url_for("admin", _external=True)
     it_subject = (
         f"Re: [{ticket_code}] IDL IT Support — {ticket['category']}"
@@ -544,7 +541,6 @@ def logout():
 @app.route("/admin")
 @admin_required
 def admin():
-  # Default to 'Active' (Open + In Progress) so Resolved tickets move to the Archive tab
   status_filter = request.args.get("status", "Active")
   location_filter = request.args.get("location", "All")
   category_filter = request.args.get("category", "All")
@@ -706,6 +702,7 @@ def admin():
 @admin_required
 def update_ticket(ticket_id):
   new_status = request.form["status"]
+  asset_tag = request.form.get("asset_tag", "").strip().upper()
   resolution_notes = request.form.get("resolution_notes", "").strip()
   now = datetime.now().strftime("%Y-%m-%d %H:%M")
 
@@ -730,10 +727,10 @@ def update_ticket(ticket_id):
     db.execute(
         """
             UPDATE tickets 
-            SET status = ?, resolution_notes = ?, updated_at = ?, resolved_at = ?
+            SET status = ?, asset_tag = ?, resolution_notes = ?, updated_at = ?, resolved_at = ?
             WHERE id = ?
         """,
-        (new_status, latest_note, now, resolved_at, ticket_id),
+        (new_status, asset_tag, latest_note, now, resolved_at, ticket_id),
     )
 
     thread_msg = (
@@ -872,7 +869,7 @@ def export_csv():
       "Staff Email",
       "Location",
       "Department",
-      "Asset Tag",
+      "Device Serial Number",
       "Category",
       "Priority",
       "Status",

@@ -1,23 +1,29 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-5">
-        <div class="card">
-            <div class="card-header card-header-ff py-3 px-4">
-                <h5 class="mb-0">IT Support Team Login</h5>
-                <small class="opacity-75">Authorized Integrated Dairies Limited (IDL) IT personnel only.</small>
+<div class="row justify-content-center align-items-center my-4">
+    <div class="col-md-5 col-lg-4">
+        <div class="card shadow-sm">
+            <div class="card-header card-header-ff text-center py-4 px-4">
+                <div class="bg-white rounded-3 p-2 d-inline-block shadow-sm mb-2">
+                    <img src="{{ url_for('static', filename='logo.png') }}"
+                         alt="Integrated Dairies Limited"
+                         style="height: 52px; width: auto;"
+                         onerror="this.parentElement.style.display='none'">
+                </div>
+                <h5 class="mb-0 fw-bold">IDL IT Command Center</h5>
+                <small class="opacity-75">Authorized IT Support Personnel Only</small>
             </div>
             <div class="card-body p-4">
                 <form method="POST">
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">Username</label>
-                        <input type="text" name="username" class="form-control" required>
+                        <label class="form-label fw-semibold">Admin Username</label>
+                        <input type="text" name="username" class="form-control" placeholder="Enter username" required autofocus>
                     </div>
-                    <div class="mb-3">
+                    <div class="mb-4">
                         <label class="form-label fw-semibold">Password</label>
-                        <input type="password" name="password" class="form-control" required>
+                        <input type="password" name="password" class="form-control" placeholder="Enter password" required>
                     </div>
-                    <button type="submit" class="btn btn-ff-primary w-100 py-2">Login to Command Center</button>
+                    <button type="submit" class="btn btn-ff-primary w-100 py-2">Sign In</button>
                 </form>
             </div>
         </div>

@@ -303,6 +303,7 @@ def index():
 
     # 1. Notify IT Support Inbox
     admin_url = url_for("admin", _external=True)
+    logo_url = url_for("static", filename="logo.png", _external=True)
     it_subject = f"{base_subject} ({priority} • {location})"
     it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
     it_text_body = (
@@ -330,8 +331,17 @@ def index():
     it_html_body = f"""
         <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #d9eef2; border-radius: 10px; overflow: hidden;">
             <div style="background-color: #398897; color: #ffffff; padding: 16px 20px; border-bottom: 4px solid #56AF00;">
-                <h2 style="margin: 0; font-size: 18px;">New IT Ticket: {html.escape(ticket_code)}</h2>
-                <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.9;">Integrated Dairies Limited (IDL) — IT Support Portal</p>
+                <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                        <td style="width: 54px; vertical-align: middle;">
+                            <img src="{logo_url}" alt="IDL" style="height: 40px; width: auto; background: #ffffff; padding: 4px 6px; border-radius: 6px; display: block;">
+                        </td>
+                        <td style="vertical-align: middle;">
+                            <h2 style="margin: 0; font-size: 18px; color: #ffffff;">New IT Ticket: {html.escape(ticket_code)}</h2>
+                            <p style="margin: 3px 0 0; font-size: 13px; color: #e9fcff;">Integrated Dairies Limited (IDL) — IT Support Portal</p>
+                        </td>
+                    </tr>
+                </table>
             </div>
             <div style="padding: 20px; background-color: #ffffff; color: #1f2d3d;">
                 <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">

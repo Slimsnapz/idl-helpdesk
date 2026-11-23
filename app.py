@@ -299,16 +299,41 @@ def index():
     )
     db.commit()
 
+    # Check if this Device Serial Number has prior tickets (Recurring Device Detection)
+    prior_tickets = []
+    if asset_tag:
+      prior_tickets = db.execute(
+          "SELECT ticket_code, category, status, created_at FROM tickets WHERE"
+          " asset_tag = ? AND id != ? ORDER BY id DESC",
+          (asset_tag, row_id),
+      ).fetchall()
+
+    is_recurring_device = len(prior_tickets) > 0
+    recurring_count = len(prior_tickets) + 1
+    prior_codes_str = ", ".join([p["ticket_code"] for p in prior_tickets])
+
     base_subject = f"[{ticket_code}] IDL IT Support — {category}"
+    recurring_tag = (
+        f" [RECURRING DEVICE #{recurring_count}]" if is_recurring_device else ""
+    )
 
     # 1. Notify IT Support Inbox
     admin_url = url_for("admin", _external=True)
     logo_url = url_for("static", filename="logo.png", _external=True)
-    it_subject = f"{base_subject} ({priority} • {location})"
+    it_subject = f"{base_subject} ({priority} • {location}){recurring_tag}"
     it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
+
+    recurring_text_notice = (
+        f"\n*** RECURRING DEVICE ALERT: Serial {asset_tag} has"
+        f" {recurring_count} total tickets (Previous: {prior_codes_str}) ***\n"
+        if is_recurring_device
+        else ""
+    )
+
     it_text_body = (
         "New IT Support Ticket Logged at Integrated Dairies Limited (IDL)\n"
         "================================================================\n"
+        f"{recurring_text_notice}"
         f"Ticket ID:     {ticket_code}\n"
         f"Priority:      {priority}\n"
         f"Category:      {category}\n"
@@ -328,6 +353,16 @@ def index():
         else ("#EB7B00" if priority == "Medium" else "#68266C")
     )
     safe_desc = html.escape(description).replace("\n", "<br>")
+
+    recurring_html_banner = ""
+    if is_recurring_device:
+      recurring_html_banner = f"""
+            <div style="background-color: #fde8ef; border: 1px solid #E02674; border-left: 5px solid #E02674; color: #7a0e34; padding: 12px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 13px;">
+                <strong>RECURRING DEVICE ALERT (Issue #{recurring_count}):</strong><br>
+                Device Serial <strong>{html.escape(asset_tag)}</strong> has previously been reported under ticket(s): <strong>{html.escape(prior_codes_str)}</strong>.
+            </div>
+            """
+
     it_html_body = f"""
         <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #d9eef2; border-radius: 10px; overflow: hidden;">
             <div style="background-color: #398897; color: #ffffff; padding: 16px 20px; border-bottom: 4px solid #56AF00;">
@@ -344,6 +379,7 @@ def index():
                 </table>
             </div>
             <div style="padding: 20px; background-color: #ffffff; color: #1f2d3d;">
+                {recurring_html_banner}
                 <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">
                     <tr>
                         <td style="padding: 6px 0; color: #6c757d; width: 130px;"><strong>Ticket ID:</strong></td>
@@ -627,10 +663,6 @@ def admin():
   resolved_count = db.execute(
       "SELECT COUNT(*) FROM tickets WHERE status = 'Resolved'"
   ).fetchone()[0]
-  urgent_active = db.execute(
-      "SELECT COUNT(*) FROM tickets WHERE priority = 'High' AND status !="
-      " 'Resolved'"
-  ).fetchone()[0]
 
   resolved_rows = db.execute(
       "SELECT created_at, resolved_at FROM tickets WHERE status = 'Resolved'"
@@ -655,16 +687,6 @@ def admin():
   else:
     avg_resolution_str = "N/A"
 
-  stats = {
-      "total": total_count,
-      "active": open_count + in_progress_count,
-      "open": open_count,
-      "in_progress": in_progress_count,
-      "resolved": resolved_count,
-      "urgent_active": urgent_active,
-      "avg_resolution": avg_resolution_str,
-  }
-
   location_stats = db.execute("""
         SELECT location,
                COUNT(*) AS total,
@@ -681,16 +703,47 @@ def admin():
         ORDER BY total DESC
     """).fetchall()
 
-  repeat_assets = {
-      row["asset_tag"]: row["cnt"]
-      for row in db.execute("""
-            SELECT asset_tag, COUNT(*) AS cnt
-            FROM tickets
-            WHERE asset_tag != ''
-            GROUP BY asset_tag
-            HAVING cnt >= 2
-        """).fetchall()
+  if category_stats:
+    top_issue_name = category_stats[0]["category"]
+    top_issue_count = f"{category_stats[0]['total']} tickets"
+  else:
+    top_issue_name = "None yet"
+    top_issue_count = "0 tickets"
+
+  stats = {
+      "total": total_count,
+      "active": open_count + in_progress_count,
+      "open": open_count,
+      "in_progress": in_progress_count,
+      "resolved": resolved_count,
+      "top_issue_name": top_issue_name,
+      "top_issue_count": top_issue_count,
+      "avg_resolution": avg_resolution_str,
   }
+
+  # Build recurring device watchlist & lookup map
+  repeat_rows = db.execute("""
+        SELECT asset_tag,
+               COUNT(*) AS cnt,
+               MAX(location) AS latest_location,
+               GROUP_CONCAT(ticket_code, ', ') AS ticket_codes
+        FROM tickets
+        WHERE asset_tag != ''
+        GROUP BY asset_tag
+        HAVING cnt >= 2
+        ORDER BY cnt DESC
+    """).fetchall()
+
+  repeat_assets = {row["asset_tag"]: row["cnt"] for row in repeat_rows}
+  repeat_device_list = [
+      {
+          "serial": row["asset_tag"],
+          "count": row["cnt"],
+          "location": row["latest_location"],
+          "ticket_codes": row["ticket_codes"],
+      }
+      for row in repeat_rows
+  ]
 
   return render_template(
       "admin.html",
@@ -704,6 +757,7 @@ def admin():
       location_stats=location_stats,
       category_stats=category_stats,
       repeat_assets=repeat_assets,
+      repeat_device_list=repeat_device_list,
       mail_enabled=MAIL_ENABLED,
   )
 
@@ -756,6 +810,18 @@ def update_ticket(ticket_id):
         (ticket_id, thread_msg, new_status, now),
     )
     db.commit()
+
+    # Alert IT if the logged serial number is now a recurring hardware issue
+    if asset_tag:
+      device_count = db.execute(
+          "SELECT COUNT(*) FROM tickets WHERE asset_tag = ?", (asset_tag,)
+      ).fetchone()[0]
+      if device_count >= 2:
+        flash(
+            f"Recurring Device Alert: Serial {asset_tag} now has"
+            f" {device_count} recorded tickets in the system.",
+            "warning",
+        )
 
     track_url = url_for("track", _external=True)
     staff_subject = (

@@ -11,9 +11,9 @@
 <body class="d-flex flex-column min-vh-100">
 
     <!-- Top Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background-color: var(--ff-teal-primary); border-bottom: 4px solid var(--ff-green);">
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background-color: #398897; border-bottom: 4px solid #56AF00;">
         <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2 fw-bold" href="{{ url_for('index') }}">
+            <a class="navbar-brand d-flex align-items-center gap-2 fw-bold text-white" href="{{ url_for('index') }}">
                 <span class="bg-white rounded-2 p-1 d-inline-flex align-items-center justify-content-center shadow-sm">
                     <img src="{{ url_for('static', filename='logo.png') }}"
                          alt="IDL Logo"
@@ -23,28 +23,28 @@
                 <span>IDL IT Support</span>
             </a>
 
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+            <button class="navbar-toggler border-white" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse" id="mainNav">
                 <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
                     <li class="nav-item">
-                        <a class="nav-link text-white" href="{{ url_for('index') }}">Log an Issue</a>
+                        <a class="nav-link text-white fw-semibold" href="{{ url_for('index') }}">Log an Issue</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white" href="{{ url_for('track') }}">Track Ticket</a>
+                        <a class="nav-link text-white fw-semibold" href="{{ url_for('track') }}">Track Ticket</a>
                     </li>
                     {% if session.get('is_admin') %}
                     <li class="nav-item">
-                        <a class="nav-link fw-semibold text-warning" href="{{ url_for('admin') }}">IT Command Center</a>
+                        <a class="nav-link fw-bold text-warning" href="{{ url_for('admin') }}">IT Command Center</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link text-white-50" href="{{ url_for('logout') }}">Logout</a>
+                        <a class="nav-link text-white" href="{{ url_for('logout') }}">Logout</a>
                     </li>
                     {% else %}
                     <li class="nav-item">
-                        <a class="nav-link text-white-50" href="{{ url_for('login') }}">IT Team Login</a>
+                        <a class="nav-link text-white" href="{{ url_for('login') }}">IT Team Login</a>
                     </li>
                     {% endif %}
                 </ul>
@@ -69,10 +69,10 @@
     </main>
 
     <!-- Footer -->
-    <footer class="py-3 mt-auto text-white small" style="background-color: var(--ff-teal-primary);">
+    <footer class="py-3 mt-auto text-white small" style="background-color: #398897; border-top: 3px solid #56AF00;">
         <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span><strong>Integrated Dairies Limited (Farmfresh)</strong> — Internal IT Support</span>
-            <span class="opacity-75">6 Keana Road, Jos, Plateau State • www.farmfreshdirect.ng</span>
+            <span>6 Keana Road, Jos, Plateau State • <a href="https://www.integrateddairies.com" target="_blank" class="text-white fw-semibold text-decoration-underline">www.integrateddairies.com</a></span>
         </div>
     </footer>
 

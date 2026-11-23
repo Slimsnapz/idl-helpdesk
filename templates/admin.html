@@ -2,8 +2,8 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <h3 class="fw-bold mb-1" style="color: var(--ff-teal-primary);">IDL IT Support Command Center</h3>
-        <p class="text-muted small mb-0">Manage active tickets across Integrated Dairies Limited plants, offices, and depots.</p>
+        <h3 class="fw-bold mb-1" style="color: #398897;">IDL IT Support Command Center</h3>
+        <p class="text-muted small mb-0">Manage active tickets, spot recurring device issues, and monitor branch support trends.</p>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <form method="POST" action="{{ url_for('test_email') }}" class="m-0">
@@ -22,7 +22,7 @@
     <div class="col-6 col-md-2">
         <div class="card p-3 text-center h-100">
             <div class="small text-muted fw-semibold">Active Queue</div>
-            <div class="fs-3 fw-bold" style="color: var(--ff-teal-primary);">{{ stats['active'] }}</div>
+            <div class="fs-3 fw-bold" style="color: #398897;">{{ stats['active'] }}</div>
         </div>
     </div>
     <div class="col-6 col-md-2">
@@ -45,14 +45,87 @@
     </div>
     <div class="col-6 col-md-2">
         <div class="card p-3 text-center h-100">
-            <div class="small text-muted fw-semibold">Active High Priority</div>
-            <div class="fs-3 fw-bold" style="color: #E02674;">{{ stats['urgent_active'] }}</div>
+            <div class="small text-muted fw-semibold">Most Common Issue</div>
+            <div class="fw-bold mt-1 small" style="color: #68266C;">{{ stats['top_issue_name'] }}</div>
+            <div class="small text-muted">{{ stats['top_issue_count'] }}</div>
         </div>
     </div>
     <div class="col-6 col-md-2">
         <div class="card p-3 text-center h-100">
             <div class="small text-muted fw-semibold">Avg Resolution</div>
-            <div class="fs-4 fw-bold mt-1" style="color: var(--ff-teal-primary);">{{ stats['avg_resolution'] }}</div>
+            <div class="fs-4 fw-bold mt-1" style="color: #398897;">{{ stats['avg_resolution'] }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Issue Trends & Recurring Hardware Watchlist (Top Overview) -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-3" style="color: #398897;">Most Common IT Issues</h6>
+            {% if category_stats %}
+                {% for cat in category_stats %}
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="fw-semibold">{{ cat['category'] }}</span>
+                    <span class="text-muted">{{ cat['total'] }} ({{ ((cat['total'] / stats['total']) * 100) | round | int }}%)</span>
+                </div>
+                <div class="progress mb-2" style="height: 6px;">
+                    <div class="progress-bar" style="width: {{ (cat['total'] / stats['total'] * 100) if stats['total'] else 0 }}%; background-color: #56AF00;"></div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="small text-muted mb-0">No tickets logged yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-3" style="color: #398897;">Tickets by Branch / Location</h6>
+            {% if location_stats %}
+                {% for loc in location_stats %}
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="fw-semibold">{{ loc['location'] }}</span>
+                    <span class="text-muted">{{ loc['total'] }} total ({{ loc['active'] }} active)</span>
+                </div>
+                <div class="progress mb-2" style="height: 6px;">
+                    <div class="progress-bar" style="width: {{ (loc['total'] / stats['total'] * 100) if stats['total'] else 0 }}%; background-color: #398897;"></div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <p class="small text-muted mb-0">No branch data yet.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 h-100 {{ 'border-danger' if repeat_device_list else '' }}">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0" style="color: #68266C;">Recurring Device Watchlist</h6>
+                <span class="badge {{ 'bg-danger' if repeat_device_list else 'bg-secondary' }}">
+                    {{ repeat_device_list | length }} Flagged
+                </span>
+            </div>
+            <p class="small text-muted mb-2">Devices with 2 or more reported issues (candidate for replacement or deep inspection):</p>
+            {% if repeat_device_list %}
+                <div class="d-flex flex-column gap-2">
+                    {% for dev in repeat_device_list %}
+                    <div class="p-2 rounded-2 bg-light border-start border-4 border-danger small">
+                        <div class="d-flex justify-content-between">
+                            <strong>Serial: {{ dev['serial'] }}</strong>
+                            <span class="badge bg-danger">{{ dev['count'] }}x Issues</span>
+                        </div>
+                        <div class="text-muted" style="font-size: 0.78rem;">
+                            {{ dev['location'] }} • Tickets: {{ dev['ticket_codes'] }}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="p-3 rounded-2 bg-light small text-muted text-center my-auto">
+                    No recurring device serial numbers detected yet.
+                </div>
+            {% endif %}
         </div>
     </div>
 </div>
@@ -107,11 +180,11 @@
 <!-- Ticket Cards -->
 {% if tickets %}
     {% for t in tickets %}
-    <div class="card mb-3 {{ 'border-danger' if t['is_overdue'] else '' }}">
+    <div class="card mb-3 {{ 'border-danger' if t['is_overdue'] or (t['asset_tag'] and repeat_assets.get(t['asset_tag'])) else '' }}">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                 <div>
-                    <span class="fw-bold fs-5" style="color: var(--ff-teal-primary);">{{ t['ticket_code'] }}</span>
+                    <span class="fw-bold fs-5" style="color: #398897;">{{ t['ticket_code'] }}</span>
                     <span class="fw-semibold ms-2">{{ t['category'] }}</span>
                     <span class="badge ms-2 {{ 'bg-danger' if t['priority'] == 'High' else ('bg-warning text-dark' if t['priority'] == 'Medium' else 'bg-secondary') }}">
                         {{ t['priority'] }}
@@ -121,7 +194,7 @@
                     {% endif %}
                     {% if t['asset_tag'] and repeat_assets.get(t['asset_tag']) %}
                     <span class="badge ms-1" style="background-color: #68266C; color: #fff;">
-                        Repeat Device ({{ repeat_assets[t['asset_tag']] }}x)
+                        Recurring Device ({{ repeat_assets[t['asset_tag']] }}x Tickets)
                     </span>
                     {% endif %}
                 </div>
@@ -137,8 +210,8 @@
             </div>
 
             <!-- Initial Issue Description -->
-            <div class="p-3 rounded-3 mb-3" style="background-color: var(--ff-pastel-bg); white-space: pre-line;">
-                <div class="small fw-bold text-uppercase mb-1" style="color: var(--ff-teal-primary);">Initial Issue Report</div>
+            <div class="p-3 rounded-3 mb-3" style="background-color: #E9FCFF; white-space: pre-line;">
+                <div class="small fw-bold text-uppercase mb-1" style="color: #398897;">Initial Issue Report</div>
                 {{ t['description'] }}
             </div>
 
@@ -229,36 +302,4 @@
         </p>
     </div>
 {% endif %}
-
-<!-- Branch & Category Breakdown -->
-<div class="row g-3 mt-2">
-    <div class="col-md-6">
-        <div class="card p-3 h-100">
-            <h6 class="fw-bold mb-3" style="color: var(--ff-teal-primary);">Tickets by Branch / Location</h6>
-            {% for loc in location_stats %}
-            <div class="d-flex justify-content-between small mb-1">
-                <span>{{ loc['location'] }}</span>
-                <span class="fw-semibold">{{ loc['total'] }} total ({{ loc['active'] }} active)</span>
-            </div>
-            <div class="progress mb-2" style="height: 6px;">
-                <div class="progress-bar" style="width: {{ (loc['total'] / stats['total'] * 100) if stats['total'] else 0 }}%; background-color: var(--ff-teal-primary);"></div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-    <div class="col-md-6">
-        <div class="card p-3 h-100">
-            <h6 class="fw-bold mb-3" style="color: var(--ff-teal-primary);">Top Issue Categories</h6>
-            {% for cat in category_stats %}
-            <div class="d-flex justify-content-between small mb-1">
-                <span>{{ cat['category'] }}</span>
-                <span class="fw-semibold">{{ cat['total'] }}</span>
-            </div>
-            <div class="progress mb-2" style="height: 6px;">
-                <div class="progress-bar" style="width: {{ (cat['total'] / stats['total'] * 100) if stats['total'] else 0 }}%; background-color: var(--ff-green);"></div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-</div>
 {% endblock %}

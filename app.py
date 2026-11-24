@@ -14,6 +14,33 @@ from flask import Flask, Response, flash, g, redirect, render_template, request,
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
+IDL_LOCATIONS = [
+    "Jos - Head Office",
+    "Jos - Vom",
+    "Abuja - Maitama",
+    "Abuja - Gwagwalada",
+    "Lagos - Ajuwon",
+]
+
+IDL_DEPARTMENTS = [
+    "Agribusiness & Consulting",
+    "Chairman's Office",
+    "Facilities",
+    "Finance",
+    "Human Resources",
+    "IT Department",
+    "Internal Audit & Control",
+    "Logistics & Distribution",
+    "MD Suite",
+    "MD's/COO's Office",
+    "Processing",
+    "Procurement",
+    "Quality Assurance",
+    "Sales & Marketing",
+    "Store",
+    "Technical Services",
+]
+
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
@@ -248,6 +275,13 @@ def index():
     description = request.form["description"].strip()
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
 
+    if location not in IDL_LOCATIONS or department not in IDL_DEPARTMENTS:
+      flash(
+          "Please select a valid Location and Department from the dropdown list.",
+          "danger",
+      )
+      return redirect(url_for("index"))
+
     attachment_filename = ""
     saved_filepath = None
     file = request.files.get("screenshot")
@@ -470,6 +504,8 @@ def index():
       "index.html",
       submitted_code=submitted["code"] if submitted else None,
       staff_email=submitted["email"] if submitted else None,
+      locations=IDL_LOCATIONS,
+      departments=IDL_DEPARTMENTS,
   )
 
 
@@ -589,6 +625,7 @@ def logout():
 def admin():
   status_filter = request.args.get("status", "Active")
   location_filter = request.args.get("location", "All")
+  department_filter = request.args.get("department", "All")
   category_filter = request.args.get("category", "All")
 
   db = get_db()
@@ -604,6 +641,10 @@ def admin():
   if location_filter != "All":
     query += " AND location = ?"
     params.append(location_filter)
+
+  if department_filter != "All":
+    query += " AND department = ?"
+    params.append(department_filter)
 
   if category_filter != "All":
     query += " AND category = ?"
@@ -640,12 +681,22 @@ def admin():
     for t in tickets:
       t["messages"] = msgs_by_ticket.get(t["id"], [])
 
-  locations = [
+  db_locations = [
       row["location"]
       for row in db.execute(
           "SELECT DISTINCT location FROM tickets ORDER BY location"
       ).fetchall()
   ]
+  locations = list(dict.fromkeys(IDL_LOCATIONS + db_locations))
+
+  db_departments = [
+      row["department"]
+      for row in db.execute(
+          "SELECT DISTINCT department FROM tickets ORDER BY department"
+      ).fetchall()
+  ]
+  departments = list(dict.fromkeys(IDL_DEPARTMENTS + db_departments))
+
   categories = [
       row["category"]
       for row in db.execute(
@@ -749,9 +800,11 @@ def admin():
       "admin.html",
       tickets=tickets,
       locations=locations,
+      departments=departments,
       categories=categories,
       status_filter=status_filter,
       location_filter=location_filter,
+      department_filter=department_filter,
       category_filter=category_filter,
       stats=stats,
       location_stats=location_stats,
@@ -914,6 +967,7 @@ def test_email():
 def export_csv():
   status_filter = request.args.get("status", "All")
   location_filter = request.args.get("location", "All")
+  department_filter = request.args.get("department", "All")
   category_filter = request.args.get("category", "All")
 
   db = get_db()
@@ -929,6 +983,10 @@ def export_csv():
   if location_filter != "All":
     query += " AND location = ?"
     params.append(location_filter)
+
+  if department_filter != "All":
+    query += " AND department = ?"
+    params.append(department_filter)
 
   if category_filter != "All":
     query += " AND category = ?"

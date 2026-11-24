@@ -11,7 +11,7 @@
                 {{ 'Test Email Alerts (Active)' if mail_enabled else 'Email Alerts (Off)' }}
             </button>
         </form>
-        <a href="{{ url_for('export_csv', status=status_filter, location=location_filter, category=category_filter) }}" class="btn btn-sm btn-ff-green">
+        <a href="{{ url_for('export_csv', status=status_filter, location=location_filter, department=department_filter, category=category_filter) }}" class="btn btn-sm btn-ff-green">
             Export CSV Report
         </a>
     </div>
@@ -135,23 +135,23 @@
     <div class="card-body p-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div class="btn-group flex-wrap" role="group">
-                <a href="{{ url_for('admin', status='Active', location=location_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='Active', location=location_filter, department=department_filter, category=category_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Active' else 'btn-outline-secondary' }}">
                     Active Queue ({{ stats['active'] }})
                 </a>
-                <a href="{{ url_for('admin', status='Open', location=location_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='Open', location=location_filter, department=department_filter, category=category_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Open' else 'btn-outline-secondary' }}">
                     Open ({{ stats['open'] }})
                 </a>
-                <a href="{{ url_for('admin', status='In Progress', location=location_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='In Progress', location=location_filter, department=department_filter, category=category_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'In Progress' else 'btn-outline-secondary' }}">
                     In Progress ({{ stats['in_progress'] }})
                 </a>
-                <a href="{{ url_for('admin', status='Resolved', location=location_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='Resolved', location=location_filter, department=department_filter, category=category_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-green' if status_filter == 'Resolved' else 'btn-outline-secondary' }}">
                     Resolved Archive ({{ stats['resolved'] }})
                 </a>
-                <a href="{{ url_for('admin', status='All', location=location_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='All', location=location_filter, department=department_filter, category=category_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'All' else 'btn-outline-secondary' }}">
                     All ({{ stats['total'] }})
                 </a>
@@ -163,6 +163,12 @@
                     <option value="All">All Locations</option>
                     {% for loc in locations %}
                     <option value="{{ loc }}" {{ 'selected' if location_filter == loc else '' }}>{{ loc }}</option>
+                    {% endfor %}
+                </select>
+                <select name="department" class="form-select form-select-sm" style="width: auto;">
+                    <option value="All">All Departments</option>
+                    {% for dept in departments %}
+                    <option value="{{ dept }}" {{ 'selected' if department_filter == dept else '' }}>{{ dept }}</option>
                     {% endfor %}
                 </select>
                 <select name="category" class="form-select form-select-sm" style="width: auto;">
@@ -297,7 +303,7 @@
             {% if status_filter == 'Active' %}
                 All logged issues are currently resolved! Switch to <strong>Resolved Archive</strong> above to review closed tickets.
             {% else %}
-                Try clearing your location or category filters above.
+                Try clearing your location, department, or category filters above.
             {% endif %}
         </p>
     </div>

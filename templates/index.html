@@ -36,18 +36,19 @@
                             <label class="form-label fw-semibold">Location / Branch *</label>
                             <select name="location" class="form-select" required>
                                 <option value="" selected disabled>-- Select Your Location --</option>
-                                <option value="Jos HQ (6 Keana Road)">Jos HQ (6 Keana Road)</option>
-                                <option value="Vom Farm & Processing Plant">Vom Farm & Processing Plant</option>
-                                <option value="Abuja Regional Office">Abuja Regional Office</option>
-                                <option value="Kano Depot">Kano Depot</option>
-                                <option value="Lagos Depot">Lagos Depot</option>
-                                <option value="Kaduna Depot">Kaduna Depot</option>
-                                <option value="Other Branch / Field Location">Other Branch / Field Location</option>
+                                {% for loc in locations %}
+                                <option value="{{ loc }}">{{ loc }}</option>
+                                {% endfor %}
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Department *</label>
-                            <input type="text" name="department" class="form-control" placeholder="e.g. Production, Sales, Accounts, Supply Chain" required>
+                            <select name="department" class="form-select" required>
+                                <option value="" selected disabled>-- Select Your Department --</option>
+                                {% for dept in departments %}
+                                <option value="{{ dept }}">{{ dept }}</option>
+                                {% endfor %}
+                            </select>
                         </div>
                     </div>
 
@@ -64,7 +65,7 @@
                             </div>
                             <div class="collapse mt-1" id="serialHelp">
                                 <div class="p-2 rounded small bg-light border text-muted">
-                                    Check the sticker underneath your laptop/printer, or on Windows press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>. Leave blank if your PC won't turn on.
+                                    <strong>Chromebook:</strong> Press <strong>Alt + V</strong> on the sign-in screen to see your Serial Number, or check the barcode sticker underneath your laptop/printer. (On Windows, press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>.) Leave blank if your device won't turn on.
                                 </div>
                             </div>
                         </div>

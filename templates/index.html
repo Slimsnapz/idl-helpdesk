@@ -10,7 +10,7 @@
                 <div>
                     <span class="badge text-uppercase fw-bold mb-2" style="background-color: #56AF00; color: #fff; font-size: 0.7rem;">IDL Employee Self-Service</span>
                     <h4 class="fw-bold mb-1">Hi {{ staff_user['name'] }}, how can IT help you today?</h4>
-                    <p class="mb-0 small opacity-90">Select a category below and submit your request—we'll keep you updated every step of the way.</p>
+                    <p class="mb-0 small opacity-90">Tap the issue type below, pick your device, and send your request.</p>
                 </div>
                 <div class="d-flex gap-2">
                     <a href="{{ url_for('track') }}" class="btn btn-sm btn-light fw-semibold px-3 py-2" style="color: #398897;">
@@ -30,7 +30,7 @@
                     {% if submitted_after_hours %}
                     <div class="p-2 rounded bg-white border small text-dark mb-2">
                         <i class="bi bi-moon-stars me-1 text-primary"></i>
-                        <strong>After-Hours Notice:</strong> Logged outside working hours—your SLA queue starts at <strong>07:30 AM</strong> next business day.
+                        <strong>After-Hours Notice:</strong> Logged outside working hours—your request will be attended to first thing at <strong>07:30 AM</strong> next business day.
                     </div>
                     {% endif %}
                     <a href="{{ url_for('track') }}" class="btn btn-sm btn-ff-green">
@@ -42,12 +42,12 @@
         {% endif %}
 
         <div class="card">
-            <div class="card-body p-4 p-md-4">
-                <form method="POST" enctype="multipart/form-data">
-                    <!-- Step 1: Desk365-Style Visual Category Tiles -->
+            <div class="card-body p-4">
+                <form method="POST" enctype="multipart/form-data" id="staffTicketForm">
+                    <!-- Step 1: Visual Issue Category Tiles -->
                     <div class="mb-4">
                         <label class="form-label fw-bold mb-2" style="color: #398897;">
-                            <span class="badge rounded-pill me-1" style="background-color: #398897;">1</span> Select Issue Category *
+                            <span class="badge rounded-pill me-1" style="background-color: #398897;">1</span> What do you need help with? *
                         </label>
                         <input type="hidden" name="category" id="selectedCategoryInput" value="{{ categories[0] }}" required>
 
@@ -75,7 +75,7 @@
                         </div>
                     </div>
 
-                    <!-- Step 2: Branch, Department & Device Selection -->
+                    <!-- Step 2: Location & Required Affected Device Tiles -->
                     <div class="mb-2">
                         <label class="form-label fw-bold mb-2" style="color: #398897;">
                             <span class="badge rounded-pill me-1" style="background-color: #398897;">2</span> Location &amp; Affected Device
@@ -101,42 +101,74 @@
                         </div>
                     </div>
 
-                    <div class="row g-3 mb-4">
-                        <div class="col-md-8">
-                            <label class="form-label small fw-semibold">Affected Device (Snipe-IT Auto-Lookup) *</label>
-                            <select name="selected_device" id="deviceSelector" class="form-select">
-                                <option value="NON_DEVICE" selected>Not Device-Specific (Google Sheets / Email / Odoo / Account)</option>
-                                {% for dev in assigned_assets %}
-                                <option value="{{ dev['identifier'] }}||{{ dev['label'] }}">{{ dev['label'] }}</option>
-                                {% endfor %}
-                                <option value="MANUAL">Other / Unlisted Device (Enter Asset Tag or Serial No.)</option>
-                            </select>
-                            <input type="text" name="asset_tag" id="manualAssetInput" class="form-control form-control-sm mt-2 d-none" placeholder="Enter IDL-XXXX tag or device serial number...">
-                            {% if assigned_assets %}
-                            <div class="form-text text-success"><i class="bi bi-check2-circle me-1"></i>{{ assigned_assets | length }} assigned device(s) synced from Snipe-IT for {{ staff_user['email'] }}.</div>
-                            {% endif %}
+                    <!-- Required Interactive Device Tiles -->
+                    <div class="mb-4">
+                        <label class="form-label small fw-semibold mb-2">Which device has this issue? (Select one) *</label>
+                        <input type="text" name="selected_device" id="selectedDeviceInput" class="visually-hidden" required>
+
+                        <div class="device-tile-grid">
+                            <button type="button" class="device-tile" data-device-val="NON_DEVICE">
+                                <span class="category-tile-icon"><i class="bi bi-cloud-check"></i></span>
+                                <div>
+                                    <div class="fw-semibold small lh-sm">Not Device-Specific</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Google Sheets, Email, Odoo, or Account</div>
+                                </div>
+                            </button>
+
+                            {% for dev in assigned_assets %}
+                            <button type="button" class="device-tile" data-device-val="{{ dev['identifier'] }}||{{ dev['label'] }}">
+                                <span class="category-tile-icon"><i class="bi bi-laptop"></i></span>
+                                <div>
+                                    <div class="fw-semibold small lh-sm">{{ dev['model'] }}</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Tag: {{ dev['tag'] or dev['serial'] }}</div>
+                                </div>
+                            </button>
+                            {% endfor %}
+
+                            <button type="button" class="device-tile" data-device-val="MANUAL">
+                                <span class="category-tile-icon"><i class="bi bi-upc-scan"></i></span>
+                                <div>
+                                    <div class="fw-semibold small lh-sm">Other / Enter Device Tag</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Type asset sticker or serial number</div>
+                                </div>
+                            </button>
                         </div>
 
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Urgency Level *</label>
-                            <select name="priority" class="form-select" required>
-                                <option value="Low">Low (Minor issue)</option>
-                                <option value="Medium" selected>Medium (Slowing work)</option>
-                                <option value="High">High (Work blocked)</option>
-                            </select>
+                        <div id="deviceErrorMsg" class="text-danger small mt-1 d-none">
+                            <i class="bi bi-exclamation-circle me-1"></i>Please select one of the device options above before submitting.
+                        </div>
+
+                        <div id="manualAssetBox" class="mt-2 d-none">
+                            <input type="text" name="asset_tag" id="manualAssetInput" class="form-control form-control-sm" placeholder="Enter Asset Tag (e.g. IDL-0012) or Serial Number...">
                         </div>
                     </div>
 
-                    <!-- Step 3: Description & Attachment -->
+                    <!-- Step 3: Clean Color-Coded Urgency Pills & Description -->
                     <div class="mb-2">
                         <label class="form-label fw-bold mb-2" style="color: #398897;">
-                            <span class="badge rounded-pill me-1" style="background-color: #398897;">3</span> Issue Details &amp; Attachment
+                            <span class="badge rounded-pill me-1" style="background-color: #398897;">3</span> Urgency &amp; Details
                         </label>
                     </div>
 
                     <div class="mb-3">
+                        <label class="form-label small fw-semibold mb-2">Urgency Level *</label>
+                        <input type="hidden" name="priority" id="selectedPriorityInput" value="Medium" required>
+                        <div class="urgency-grid">
+                            <button type="button" class="urgency-pill" data-urgency="Low">
+                                <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem;"></i>Low
+                            </button>
+                            <button type="button" class="urgency-pill active" data-urgency="Medium">
+                                <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem;"></i>Medium
+                            </button>
+                            <button type="button" class="urgency-pill" data-urgency="High">
+                                <i class="bi bi-circle-fill me-1" style="font-size: 0.55rem;"></i>High
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
                         <label class="form-label small fw-semibold">Describe What Happened *</label>
-                        <textarea name="description" class="form-control" rows="4" placeholder="Include error messages, Odoo module, Google Sheet link/name, or steps to reproduce..." required></textarea>
+                        <textarea name="description" class="form-control" rows="4" placeholder="Share any error message or details so IT can assist you quickly..." required></textarea>
                     </div>
 
                     <div class="mb-4">
@@ -146,7 +178,7 @@
                     </div>
 
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
-                        <span class="small text-muted">Authenticated as <code>{{ staff_user['email'] }}</code></span>
+                        <span class="small text-muted">Signed in as <code>{{ staff_user['email'] }}</code></span>
                         <button type="submit" class="btn btn-ff-primary px-4 py-2">
                             <i class="bi bi-send-fill me-1"></i>Submit Support Ticket
                         </button>
@@ -178,8 +210,8 @@
             <h6 class="fw-bold small mb-2" style="color: #398897;"><i class="bi bi-lightbulb-fill me-1 text-warning"></i>Quick Self-Service Tips</h6>
             <ul class="small text-muted ps-3 mb-0 d-flex flex-column gap-1">
                 <li><strong>Chromebook Serial:</strong> Press <code>Alt + V</code> on the sign-in screen.</li>
-                <li><strong>Google Sheets Access:</strong> Include the exact Sheet title or URL in your description.</li>
-                <li><strong>Urgent Network Outage:</strong> Select <em>Network &amp; Connectivity</em> + <em>High</em> priority.</li>
+                <li><strong>Google Sheets Access:</strong> Include the exact Sheet title or link in your description.</li>
+                <li><strong>Urgent Network Outage:</strong> Select <em>Network &amp; Connectivity</em> and <em>High</em> urgency.</li>
             </ul>
         </div>
 
@@ -213,6 +245,7 @@
 </div>
 
 <script>
+// 1. Category Tiles
 document.querySelectorAll('.category-tile').forEach(function(tile) {
     tile.addEventListener('click', function() {
         document.querySelectorAll('.category-tile').forEach(t => t.classList.remove('active'));
@@ -221,15 +254,47 @@ document.querySelectorAll('.category-tile').forEach(function(tile) {
     });
 });
 
-document.getElementById('deviceSelector').addEventListener('change', function() {
-    const manualInput = document.getElementById('manualAssetInput');
-    if (this.value === 'MANUAL') {
-        manualInput.classList.remove('d-none');
-        manualInput.focus();
-    } else {
-        manualInput.classList.add('d-none');
-        manualInput.value = '';
+// 2. Required Device Tiles
+const deviceInput = document.getElementById('selectedDeviceInput');
+const manualBox = document.getElementById('manualAssetBox');
+const manualInput = document.getElementById('manualAssetInput');
+const deviceError = document.getElementById('deviceErrorMsg');
+
+document.querySelectorAll('.device-tile').forEach(function(tile) {
+    tile.addEventListener('click', function() {
+        document.querySelectorAll('.device-tile').forEach(t => t.classList.remove('active'));
+        this.classList.add('active');
+        const val = this.getAttribute('data-device-val');
+        deviceInput.value = val;
+        deviceError.classList.add('d-none');
+
+        if (val === 'MANUAL') {
+            manualBox.classList.remove('d-none');
+            manualInput.required = true;
+            manualInput.focus();
+        } else {
+            manualBox.classList.add('d-none');
+            manualInput.required = false;
+            manualInput.value = '';
+        }
+    });
+});
+
+document.getElementById('staffTicketForm').addEventListener('submit', function(e) {
+    if (!deviceInput.value) {
+        e.preventDefault();
+        deviceError.classList.remove('d-none');
+        deviceError.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
+});
+
+// 3. Color-Coded Urgency Pills
+document.querySelectorAll('.urgency-pill').forEach(function(pill) {
+    pill.addEventListener('click', function() {
+        document.querySelectorAll('.urgency-pill').forEach(p => p.classList.remove('active'));
+        this.classList.add('active');
+        document.getElementById('selectedPriorityInput').value = this.getAttribute('data-urgency');
+    });
 });
 </script>
 {% endblock %}

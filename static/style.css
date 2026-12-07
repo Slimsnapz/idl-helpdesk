@@ -153,6 +153,7 @@ body {
     align-items: center;
     justify-content: center;
     font-size: 1.15rem;
+    flex-shrink: 0;
     transition: transform 0.2s ease, background-color 0.2s ease;
 }
 .category-tile:hover .category-tile-icon {
@@ -161,6 +162,79 @@ body {
 .category-tile.active .category-tile-icon {
     background-color: var(--idl-teal);
     color: #ffffff;
+}
+
+/* Device Selection Tiles */
+.device-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 10px;
+}
+.device-tile {
+    border: 1.5px solid var(--card-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: #ffffff;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.16s ease;
+}
+.device-tile:hover {
+    border-color: var(--idl-teal);
+    background-color: #F8FAFC;
+    transform: translateY(-1px);
+}
+.device-tile.active {
+    border-color: var(--idl-teal);
+    background: linear-gradient(145deg, var(--idl-teal-soft) 0%, #ffffff 90%);
+    box-shadow: 0 0 0 3px rgba(57, 136, 151, 0.16);
+}
+.device-tile.active .category-tile-icon {
+    background-color: var(--idl-teal);
+    color: #ffffff;
+}
+
+/* Clean Urgency Selector Pills (Matches IT Command Center Colors) */
+.urgency-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+.urgency-pill {
+    border: 1.5px solid var(--card-border);
+    border-radius: 10px;
+    padding: 11px 10px;
+    background: #ffffff;
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--text-main);
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s ease;
+}
+.urgency-pill:hover {
+    background-color: #F8FAFC;
+}
+.urgency-pill[data-urgency="Low"].active {
+    background-color: #68266C;
+    border-color: #68266C;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(104, 38, 108, 0.25);
+}
+.urgency-pill[data-urgency="Medium"].active {
+    background-color: #EB7B00;
+    border-color: #EB7B00;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(235, 123, 0, 0.25);
+}
+.urgency-pill[data-urgency="High"].active {
+    background-color: #E02674;
+    border-color: #E02674;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(224, 38, 116, 0.25);
 }
 
 /* Staff Portal Welcome Hero Banner */

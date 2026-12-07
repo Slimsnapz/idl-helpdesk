@@ -3,79 +3,95 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IDL IT Support Portal | Integrated Dairies Limited</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
+    <title>IDL IT Service Desk — Integrated Dairies Limited</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="d-flex flex-column min-vh-100">
 
-    <!-- Top Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background-color: #398897; border-bottom: 4px solid #56AF00;">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2 fw-bold text-white" href="{{ url_for('index') }}">
-                <span class="bg-white rounded-2 p-1 d-inline-flex align-items-center justify-content-center shadow-sm">
-                    <img src="{{ url_for('static', filename='logo.png') }}"
-                         alt="IDL Logo"
-                         style="height: 32px; width: auto;"
-                         onerror="this.parentElement.style.display='none'">
-                </span>
-                <span>IDL IT Support</span>
-            </a>
-
-            <button class="navbar-toggler border-white" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-
-            <div class="collapse navbar-collapse" id="mainNav">
-                <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2">
-                    <li class="nav-item">
-                        <a class="nav-link text-white fw-semibold" href="{{ url_for('index') }}">Log an Issue</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link text-white fw-semibold" href="{{ url_for('track') }}">Track Ticket</a>
-                    </li>
-                    {% if session.get('is_admin') %}
-                    <li class="nav-item">
-                        <a class="nav-link fw-bold text-warning" href="{{ url_for('admin') }}">IT Command Center</a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link text-white" href="{{ url_for('logout') }}">Logout</a>
-                    </li>
-                    {% else %}
-                    <li class="nav-item">
-                        <a class="nav-link text-white" href="{{ url_for('login') }}">IT Team Login</a>
-                    </li>
-                    {% endif %}
-                </ul>
+<nav class="navbar navbar-expand-lg idl-navbar sticky-top py-2">
+    <div class="container-fluid px-3 px-lg-4">
+        <a class="navbar-brand d-flex align-items-center gap-2 text-decoration-none" href="{{ url_for('index') }}">
+            <img src="{{ url_for('static', filename='logo.png') }}" alt="IDL Logo" style="height: 36px; width: auto;">
+            <div>
+                <div class="fw-bold lh-1" style="color: #398897; font-size: 1.02rem;">IDL IT Service Desk</div>
+                <div class="text-muted" style="font-size: 0.72rem;">Integrated Dairies Limited</div>
             </div>
-        </div>
-    </nav>
+            <span class="idl-brand-pill d-none d-md-inline-block ms-1">SUPPORT PORTAL</span>
+        </a>
 
-    <!-- Main Content -->
-    <main class="container my-4 flex-grow-1">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                {% for category, message in messages %}
-                <div class="alert alert-{{ category }} alert-dismissible fade show border-0 shadow-sm" role="alert">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="mainNav">
+            <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2 small fw-medium">
+                <li class="nav-item d-none d-xl-block me-2">
+                    <span class="text-muted"><i class="bi bi-clock me-1" style="color: #56AF00;"></i>Support Hours: Mon–Fri, 07:30 – 16:00</span>
+                </li>
+                {% if session.get('user_id') %}
+                <li class="nav-item">
+                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">
+                        <i class="bi bi-plus-circle me-1" style="color: #398897;"></i>New Ticket
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'track' else '' }}" href="{{ url_for('track') }}">
+                        <i class="bi bi-search me-1" style="color: #398897;"></i>Track Ticket
+                    </a>
+                </li>
+                {% if session.get('is_admin') %}
+                <li class="nav-item">
+                    <a class="btn btn-sm btn-ff-primary px-3 ms-lg-1" href="{{ url_for('admin') }}">
+                        <i class="bi bi-speedometer2 me-1"></i>Command Center
+                    </a>
+                </li>
+                {% endif %}
+                <li class="nav-item ms-lg-2">
+                    <a class="btn btn-sm btn-outline-secondary px-3" href="{{ url_for('logout') }}">
+                        <i class="bi bi-box-arrow-right me-1"></i>Sign Out
+                    </a>
+                </li>
+                {% else %}
+                <li class="nav-item">
+                    <a class="btn btn-sm btn-ff-primary px-3" href="{{ url_for('login') }}">Sign In / Register</a>
+                </li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+</nav>
+
+<main class="container-fluid px-3 px-lg-4 py-4 flex-grow-1">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            <div class="row justify-content-center mb-3">
+                <div class="col-12">
+                    {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm border-0 py-2 px-3 small" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close py-2" data-bs-dismiss="alert"></button>
+                    </div>
+                    {% endfor %}
                 </div>
-                {% endfor %}
-            {% endif %}
-        {% endwith %}
+            </div>
+        {% endif %}
+    {% endwith %}
 
-        {% block content %}{% endblock %}
-    </main>
+    {% block content %}{% endblock %}
+</main>
 
-    <!-- Footer -->
-    <footer class="py-3 mt-auto text-white small" style="background-color: #398897; border-top: 3px solid #56AF00;">
-        <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span><strong>Integrated Dairies Limited (Farmfresh)</strong> — Internal IT Support</span>
-            <span>6 Keana Road, Jos, Plateau State • <a href="https://www.integrateddairies.com" target="_blank" class="text-white fw-semibold text-decoration-underline">www.integrateddairies.com</a></span>
-        </div>
-    </footer>
+<footer class="bg-white border-top py-3 mt-auto small text-muted">
+    <div class="container-fluid px-3 px-lg-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>&copy; 2026 Integrated Dairies Limited (IDL) — Information Technology Department</span>
+        <span>All Branches: Jos (Head Office &amp; Vom) • Abuja (Maitama &amp; Gwagwalada) • Lagos (Ajuwon)</span>
+    </div>
+</footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

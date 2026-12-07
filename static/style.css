@@ -1,110 +1,232 @@
-@import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap');
-
 :root {
-    --ff-primary: #398897;       /* Pantone 2221C - Major Brand Colour */
-    --ff-primary-dark: #2b6a76;
-    --ff-pastel-bg: #E9FCFF;     /* Official Pastel Blue Backdrop */
-    --ff-pineapple: #56AF00;     /* Resolved / Success */
-    --ff-strawberry: #E02674;    /* High Priority / Urgent */
-    --ff-mango: #EB7B00;         /* In Progress / Warning */
-    --ff-banana: #E6B35A;        /* Open / Pending */
-    --ff-vanilla: #68266C;       /* Asset / Low Priority */
+    --idl-teal: #398897;
+    --idl-teal-dark: #2a6975;
+    --idl-teal-soft: #E9FCFF;
+    --idl-green: #56AF00;
+    --idl-green-dark: #458c00;
+    --idl-plum: #68266C;
+    --idl-amber: #EB7B00;
+    --idl-crimson: #E02674;
+    --surface-bg: #F4F7F9;
+    --card-border: #E2E8F0;
+    --text-main: #1E293B;
+    --text-muted: #64748B;
 }
 
 body {
-    background-color: var(--ff-pastel-bg);
-    font-family: 'Nunito', 'Segoe UI', sans-serif;
-    color: #1f2d3d;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
+    background-color: var(--surface-bg);
+    color: var(--text-main);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3, h4, h5, .navbar-brand {
-    font-family: 'Fredoka', 'Nunito', sans-serif;
-    letter-spacing: 0.2px;
-}
-
-/* Navbar */
-.navbar-farmfresh {
-    background-color: var(--ff-primary);
-    border-bottom: 4px solid var(--ff-pineapple);
-}
-
-.navbar-brand img {
-    height: 42px;
-    width: auto;
+/* Top Enterprise Header */
+.idl-navbar {
     background: #ffffff;
-    padding: 3px 8px;
-    border-radius: 8px;
+    border-bottom: 1px solid var(--card-border);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.idl-brand-pill {
+    background-color: var(--idl-teal-soft);
+    color: var(--idl-teal);
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(57, 136, 151, 0.25);
+}
+
+/* Cards & Headers */
+.card {
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03), 0 1px 2px rgba(15, 23, 42, 0.02);
+    background: #ffffff;
+}
+
+.card-header-ff {
+    background: linear-gradient(135deg, var(--idl-teal) 0%, var(--idl-teal-dark) 100%);
+    color: #ffffff;
+    border-bottom: 3px solid var(--idl-green);
+    border-top-left-radius: 11px !important;
+    border-top-right-radius: 11px !important;
 }
 
 /* Buttons */
 .btn-ff-primary {
-    background-color: var(--ff-primary);
-    border-color: var(--ff-primary);
+    background-color: var(--idl-teal);
+    border-color: var(--idl-teal);
     color: #ffffff;
     font-weight: 600;
     border-radius: 8px;
+    transition: all 0.15s ease;
 }
-
 .btn-ff-primary:hover {
-    background-color: var(--ff-primary-dark);
-    border-color: var(--ff-primary-dark);
+    background-color: var(--idl-teal-dark);
+    border-color: var(--idl-teal-dark);
     color: #ffffff;
+    transform: translateY(-1px);
 }
 
 .btn-ff-green {
-    background-color: var(--ff-pineapple);
-    border-color: var(--ff-pineapple);
+    background-color: var(--idl-green);
+    border-color: var(--idl-green);
     color: #ffffff;
     font-weight: 600;
     border-radius: 8px;
+    transition: all 0.15s ease;
 }
-
 .btn-ff-green:hover {
-    background-color: #468f00;
+    background-color: var(--idl-green-dark);
+    border-color: var(--idl-green-dark);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+/* Status Pills */
+.badge-ff-open {
+    background-color: #FEE2E2;
+    color: #B91C1C;
+    border: 1px solid #FECACA;
+    font-weight: 600;
+}
+.badge-ff-progress {
+    background-color: #FEF3C7;
+    color: #B45309;
+    border: 1px solid #FDE68A;
+    font-weight: 600;
+}
+.badge-ff-hold {
+    background-color: #E0F2FE;
+    color: #0369A1;
+    border: 1px solid #BAE6FD;
+    font-weight: 600;
+}
+.badge-ff-resolved {
+    background-color: #DCFCE7;
+    color: #15803D;
+    border: 1px solid #BBF7D0;
+    font-weight: 600;
+}
+
+/* Desk365-Inspired Interactive Category Tiles */
+.category-tile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 10px;
+}
+
+.category-tile {
+    border: 1.5px solid var(--card-border);
+    border-radius: 10px;
+    padding: 12px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.category-tile:hover {
+    border-color: var(--idl-teal);
+    background-color: #F8FAFC;
+}
+.category-tile.active {
+    border-color: var(--idl-teal);
+    background-color: var(--idl-teal-soft);
+    box-shadow: 0 0 0 3px rgba(57, 136, 151, 0.14);
+}
+.category-tile-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background-color: rgba(57, 136, 151, 0.12);
+    color: var(--idl-teal);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+}
+.category-tile.active .category-tile-icon {
+    background-color: var(--idl-teal);
     color: #ffffff;
 }
 
-/* Cards */
-.card {
+/* ManageEngine-Inspired Left Sidebar & KPI Metric Strips */
+.me-sidebar {
+    background: #ffffff;
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 12px;
+}
+.me-nav-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 8px;
+    color: var(--text-main);
+    font-weight: 500;
+    font-size: 0.875rem;
+    text-decoration: none;
     border: none;
-    border-radius: 14px;
-    box-shadow: 0 4px 14px rgba(57, 136, 151, 0.08);
+    background: transparent;
+    width: 100%;
+    text-align: left;
+    transition: all 0.12s ease;
+}
+.me-nav-link:hover {
+    background-color: #F1F5F9;
+    color: var(--idl-teal);
+}
+.me-nav-link.active {
+    background-color: var(--idl-teal-soft);
+    color: var(--idl-teal);
+    font-weight: 600;
+    border-left: 3px solid var(--idl-teal);
 }
 
-.card-header-ff {
-    background-color: var(--ff-primary);
+.kpi-tile {
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 14px 16px;
+    position: relative;
+    overflow: hidden;
+}
+.kpi-tile::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background-color: var(--accent, var(--idl-teal));
+}
+
+.agent-avatar {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background-color: var(--idl-teal);
     color: #ffffff;
-    border-radius: 14px 14px 0 0 !important;
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
-/* Brand Badges */
-.badge-ff-open { background-color: var(--ff-banana); color: #2b2100; }
-.badge-ff-progress { background-color: var(--ff-mango); color: #ffffff; }
-.badge-ff-resolved { background-color: var(--ff-pineapple); color: #ffffff; }
-.badge-ff-high { background-color: var(--ff-strawberry); color: #ffffff; }
-.badge-ff-medium { background-color: var(--ff-mango); color: #ffffff; }
-.badge-ff-low { background-color: var(--ff-vanilla); color: #ffffff; }
-.badge-ff-location { background-color: var(--ff-primary); color: #ffffff; }
-
-/* Stat Cards */
-.stat-total { border-left: 5px solid var(--ff-primary); }
-.stat-open { border-left: 5px solid var(--ff-banana); }
-.stat-progress { border-left: 5px solid var(--ff-mango); }
-.stat-resolved { border-left: 5px solid var(--ff-pineapple); }
-
-/* Form Focus */
-.form-control:focus, .form-select:focus {
-    border-color: var(--ff-primary);
-    box-shadow: 0 0 0 0.2rem rgba(57, 136, 151, 0.2);
+.ticket-row-card {
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    background: #ffffff;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
-
-/* Footer */
-.footer-ff {
-    margin-top: auto;
-    background-color: var(--ff-primary);
-    color: #ffffff;
-    font-size: 0.85rem;
+.ticket-row-card:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
 }

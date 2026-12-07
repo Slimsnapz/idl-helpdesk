@@ -1,112 +1,208 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center">
+<div class="row justify-content-center g-4">
+    <!-- Left / Main Self-Service Form -->
     <div class="col-lg-8">
 
         {% if submitted_code %}
-        <div class="alert alert-success border-0 shadow-sm p-4 mb-4" style="border-radius: 12px;">
-            <h5 class="fw-bold mb-2">We've got your ticket!</h5>
-            <p class="mb-2">Your Ticket ID is <strong>{{ submitted_code }}</strong>. Sit tight—our IT team is on it.</p>
-            <p class="mb-0 small">
-                Check live progress anytime on the <a href="{{ url_for('track') }}" class="fw-semibold text-decoration-underline">Track Ticket</a> page using <strong>{{ submitted_code }}</strong> and <strong>{{ staff_email }}</strong>.
-            </p>
+        <div class="alert alert-success border-0 shadow-sm p-4 mb-4" style="border-radius: 12px; border-left: 5px solid #56AF00 !important;">
+            <div class="d-flex align-items-start gap-3">
+                <i class="bi bi-check-circle-fill fs-3 text-success"></i>
+                <div>
+                    <h5 class="fw-bold mb-1">Ticket {{ submitted_code }} Logged Successfully!</h5>
+                    <p class="mb-2 small">Our IT Support team has been notified and will attend to your request during working hours (Mon–Fri, 07:30–16:00).</p>
+                    {% if submitted_after_hours %}
+                    <div class="p-2 rounded bg-white border small text-dark mb-2">
+                        <i class="bi bi-moon-stars me-1 text-primary"></i>
+                        <strong>After-Hours Notice:</strong> Logged outside working hours—your SLA queue starts at <strong>07:30 AM</strong> next business day.
+                    </div>
+                    {% endif %}
+                    <a href="{{ url_for('track') }}" class="btn btn-sm btn-ff-green">
+                        <i class="bi bi-arrow-right-circle me-1"></i>Track Live Progress ({{ submitted_code }})
+                    </a>
+                </div>
+            </div>
         </div>
         {% endif %}
 
         <div class="card">
             <div class="card-header card-header-ff py-3 px-4">
-                <h5 class="mb-1">Having a Tech Hiccup? Let's Fix It!</h5>
-                <small class="opacity-75">Integrated Dairies Limited (IDL) IT Helpdesk — tell us what's slowing you down and we'll get you back up and running.</small>
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h5 class="mb-0 fw-bold">Submit an IT Support Request</h5>
+                        <small class="opacity-75">Choose a category below, select your device (if applicable), and describe the issue.</small>
+                    </div>
+                    <span class="badge bg-white text-dark fw-semibold px-3 py-2">
+                        <i class="bi bi-person-check-fill me-1" style="color: #56AF00;"></i>{{ staff_user['name'] }}
+                    </span>
+                </div>
             </div>
+
             <div class="card-body p-4">
                 <form method="POST" enctype="multipart/form-data">
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Full Name *</label>
-                            <input type="text" name="staff_name" class="form-control" placeholder="e.g. Sani Saleem" required>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Work Email *</label>
-                            <input type="email" name="staff_email" class="form-control" placeholder="name@idlgroup.com.ng" required>
-                        </div>
-                    </div>
+                    <!-- Step 1: Desk365-Style Visual Category Tiles -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold mb-2">1. What do you need help with? *</label>
+                        <input type="hidden" name="category" id="selectedCategoryInput" value="{{ categories[0] }}" required>
 
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Location / Branch *</label>
-                            <select name="location" class="form-select" required>
-                                <option value="" selected disabled>-- Select Your Location --</option>
-                                {% for loc in locations %}
-                                <option value="{{ loc }}">{{ loc }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-semibold">Department *</label>
-                            <select name="department" class="form-select" required>
-                                <option value="" selected disabled>-- Select Your Department --</option>
-                                {% for dept in departments %}
-                                <option value="{{ dept }}">{{ dept }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
+                        {% set icon_map = {
+                            'Network & Connectivity': 'bi-wifi',
+                            'Odoo & Business Applications': 'bi-grid-1x2-fill',
+                            'Google Workspace / Email / Cloud Apps': 'bi-google',
+                            'Website & Digital Platforms (IDL / FarmFresh)': 'bi-globe2',
+                            'Hardware & Software Troubleshooting': 'bi-laptop',
+                            'User Onboarding & Offboarding': 'bi-person-badge',
+                            'Work Tools & Device Deployment': 'bi-pc-display',
+                            'Security & Access Control': 'bi-shield-lock',
+                            'General IT Support': 'bi-headset'
+                        } %}
 
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">
-                                Asset Tag / Serial No. <span class="text-muted fw-normal">(Optional)</span>
-                            </label>
-                            <input type="text" name="asset_tag" class="form-control" placeholder="e.g. IDL-0001 or 5CD1234XYZ">
-                            <div class="form-text">
-                                <a href="#serialHelp" data-bs-toggle="collapse" class="text-decoration-none fw-semibold" style="color: #398897;">
-                                    Not sure where to find it?
-                                </a>
-                            </div>
-                            <div class="collapse mt-1" id="serialHelp">
-                                <div class="p-2 rounded small bg-light border text-muted">
-                                    <strong>Asset Tag:</strong> Check the <code>IDL-XXXX</code> sticker on your device.<br>
-                                    <strong>Chromebook:</strong> Press <strong>Alt + V</strong> on the sign-in screen.<br>
-                                    <strong>Windows:</strong> Press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>.
+                        <div class="category-tile-grid">
+                            {% for cat in categories %}
+                            <button type="button" class="category-tile {{ 'active' if loop.first else '' }}" data-category="{{ cat }}">
+                                <div class="category-tile-icon">
+                                    <i class="bi {{ icon_map.get(cat, 'bi-tools') }}"></i>
                                 </div>
-                            </div>
+                                <div class="fw-semibold small lh-sm">{{ cat }}</div>
+                            </button>
+                            {% endfor %}
                         </div>
+                    </div>
 
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">Issue Category *</label>
-                            <select name="category" class="form-select" required>
-                                {% for cat in categories %}
-                                <option value="{{ cat }}">{{ cat }}</option>
+                    <!-- Step 2: Branch, Department & Device Selection -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Branch / Location *</label>
+                            <select name="location" class="form-select" required>
+                                {% for loc in locations %}
+                                <option value="{{ loc }}" {{ 'selected' if staff_user['location'] == loc else '' }}>{{ loc }}</option>
                                 {% endfor %}
                             </select>
                         </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label fw-semibold">How Urgent Is This? *</label>
-                            <select name="priority" class="form-select" required>
-                                <option value="Low">Low (Minor inconvenience)</option>
-                                <option value="Medium" selected>Medium (Slowing me down)</option>
-                                <option value="High">High (Work completely blocked)</option>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Department *</label>
+                            <select name="department" class="form-select" required>
+                                {% for dept in departments %}
+                                <option value="{{ dept }}" {{ 'selected' if staff_user['department'] == dept else '' }}>{{ dept }}</option>
+                                {% endfor %}
                             </select>
                         </div>
                     </div>
 
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Affected Device (Snipe-IT Auto-Lookup) *</label>
+                            <select name="selected_device" id="deviceSelector" class="form-select">
+                                <option value="NON_DEVICE" selected>Not Device-Specific (Google Sheets / Email / Odoo / Account)</option>
+                                {% for dev in assigned_assets %}
+                                <option value="{{ dev['identifier'] }}||{{ dev['label'] }}">{{ dev['label'] }}</option>
+                                {% endfor %}
+                                <option value="MANUAL">Other / Unlisted Device (Enter Asset Tag or Serial No.)</option>
+                            </select>
+                            <input type="text" name="asset_tag" id="manualAssetInput" class="form-control form-control-sm mt-2 d-none" placeholder="Enter IDL-XXXX tag or device serial number...">
+                            {% if assigned_assets %}
+                            <div class="form-text text-success"><i class="bi bi-check2-circle me-1"></i>{{ assigned_assets | length }} assigned device(s) synced from Snipe-IT for {{ staff_user['email'] }}.</div>
+                            {% endif %}
+                        </div>
+
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Urgency Level *</label>
+                            <select name="priority" class="form-select" required>
+                                <option value="Low">Low (Minor issue)</option>
+                                <option value="Medium" selected>Medium (Slowing work)</option>
+                                <option value="High">High (Work blocked)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Description & Attachment -->
                     <div class="mb-3">
-                        <label class="form-label fw-semibold">What Happened? *</label>
-                        <textarea name="description" class="form-control" rows="4" placeholder="Share any error messages, Odoo module names, or onboarding/offboarding details..." required></textarea>
+                        <label class="form-label small fw-semibold">Describe the Issue *</label>
+                        <textarea name="description" class="form-control" rows="4" placeholder="Include error messages, Odoo module, Google Sheet link/name, or steps to reproduce..." required></textarea>
                     </div>
 
                     <div class="mb-4">
-                        <label class="form-label fw-semibold">Attach Screenshot or Photo (Optional)</label>
-                        <input type="file" name="screenshot" class="form-control" accept=".png,.jpg,.jpeg,.gif,.webp">
-                        <div class="form-text">Upload a clear screenshot of the error or a photo of the device (Max 5 MB — PNG, JPG, WEBP).</div>
+                        <label class="form-label small fw-semibold">Screenshot or Supporting Document (Optional)</label>
+                        <input type="file" name="screenshot" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.gif,.webp,.pdf">
+                        <div class="form-text">Supports PNG, JPG, WEBP, or PDF up to 5 MB.</div>
                     </div>
 
-                    <button type="submit" class="btn btn-ff-primary px-4 py-2">Send to IDL IT Support</button>
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                        <span class="small text-muted">Submitting as <code>{{ staff_user['email'] }}</code></span>
+                        <button type="submit" class="btn btn-ff-primary px-4 py-2">
+                            <i class="bi bi-send-fill me-1"></i>Submit Support Ticket
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>
+    </div>
 
+    <!-- Right Sidebar: Staff Profile & Recent Tickets -->
+    <div class="col-lg-4">
+        <div class="card p-3 mb-3">
+            <div class="d-flex align-items-center gap-3 mb-2">
+                <div class="agent-avatar" style="width: 40px; height: 40px; font-size: 1rem;">
+                    {{ staff_user['name'][:1] | upper }}
+                </div>
+                <div>
+                    <div class="fw-bold">{{ staff_user['name'] }}</div>
+                    <div class="small text-muted">{{ staff_user['email'] }}</div>
+                </div>
+            </div>
+            <div class="small text-muted border-top pt-2 mt-2">
+                <div><i class="bi bi-geo-alt me-1 text-primary"></i>{{ staff_user['location'] }}</div>
+                <div><i class="bi bi-building me-1 text-primary"></i>{{ staff_user['department'] }}</div>
+            </div>
+        </div>
+
+        <div class="card p-3">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0" style="color: #398897;">My Recent Tickets</h6>
+                <a href="{{ url_for('track') }}" class="small text-decoration-none fw-semibold" style="color: #398897;">View All &rarr;</a>
+            </div>
+            {% if my_tickets %}
+                <div class="d-flex flex-column gap-2">
+                    {% for mt in my_tickets %}
+                    <div class="p-2 rounded border bg-light small">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <strong style="color: #398897;">{{ mt['ticket_code'] }}</strong>
+                            <span class="badge {{ 'badge-ff-resolved' if mt['status'] == 'Resolved' else ('badge-ff-hold' if mt['status'] == 'Pending Approval / Parts' else ('badge-ff-progress' if mt['status'] == 'In Progress' else 'badge-ff-open')) }}">
+                                {{ mt['status'] }}
+                            </span>
+                        </div>
+                        <div class="fw-medium text-truncate mt-1">{{ mt['category'] }}</div>
+                        <div class="text-muted" style="font-size: 0.74rem;">
+                            {{ mt['created_at'] }} • {{ mt['handled_by_name'] or 'In Queue' }}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small text-muted mb-0">You haven't submitted any support tickets yet.</p>
+            {% endif %}
+        </div>
     </div>
 </div>
+
+<script>
+document.querySelectorAll('.category-tile').forEach(function(tile) {
+    tile.addEventListener('click', function() {
+        document.querySelectorAll('.category-tile').forEach(t => t.classList.remove('active'));
+        this.classList.add('active');
+        document.getElementById('selectedCategoryInput').value = this.getAttribute('data-category');
+    });
+});
+
+document.getElementById('deviceSelector').addEventListener('change', function() {
+    const manualInput = document.getElementById('manualAssetInput');
+    if (this.value === 'MANUAL') {
+        manualInput.classList.remove('d-none');
+        manualInput.focus();
+    } else {
+        manualInput.classList.add('d-none');
+        manualInput.value = '';
+    }
+});
+</script>
 {% endblock %}

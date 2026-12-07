@@ -22,8 +22,8 @@
                     <div class="tab-pane fade show active" id="signInTab">
                         <form method="POST" action="{{ url_for('login') }}">
                             <div class="mb-3">
-                                <label class="form-label fw-semibold">IDL Email Address *</label>
-                                <input type="email" name="email" class="form-control" placeholder="name@idlgroup.com.ng" required>
+                                <label class="form-label fw-semibold">Registered Email Address *</label>
+                                <input type="email" name="email" class="form-control" placeholder="Use your assigned work email (e.g. name@idlgroup.com.ng)" required>
                             </div>
                             <div class="mb-2">
                                 <label class="form-label fw-semibold">Password *</label>
@@ -46,12 +46,28 @@
                         <form method="POST" action="{{ url_for('register_staff') }}">
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold mb-1">Full Name *</label>
-                                <input type="text" name="full_name" class="form-control form-control-sm" placeholder="e.g. Amina Yusuf" required>
+                                <input type="text" name="full_name" class="form-control form-control-sm" placeholder="Enter your full name (e.g. Amina Yusuf)" required>
                             </div>
                             <div class="mb-2">
-                                <label class="form-label small fw-semibold mb-1">Official IDL Email *</label>
-                                <input type="email" name="email" class="form-control form-control-sm" placeholder="name@idlgroup.com.ng" required>
+                                <label class="form-label small fw-semibold mb-1">Email Address *</label>
+                                <input type="email" name="email" class="form-control form-control-sm" placeholder="Use your assigned work email (e.g. name@idlgroup.com.ng)" required>
+                                <div class="form-text" style="font-size: 0.74rem;">
+                                    Please use your assigned <strong>@idlgroup.com.ng</strong> work email. Auxiliary staff without a company email should tick the box below.
+                                </div>
                             </div>
+
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="is_auxiliary" value="1" id="auxCheck">
+                                <label class="form-check-label small" for="auxCheck">
+                                    I am an <strong>Auxiliary Staff</strong> without an official @idlgroup.com.ng email
+                                </label>
+                            </div>
+
+                            <div class="mb-2 d-none" id="auxIdBox">
+                                <label class="form-label small fw-semibold mb-1">IDL Staff ID or Assigned Device Tag *</label>
+                                <input type="text" name="aux_id_or_tag" class="form-control form-control-sm" placeholder="e.g. IDL-0015 or Staff Badge No.">
+                            </div>
+
                             <div class="row g-2 mb-2">
                                 <div class="col-6">
                                     <label class="form-label small fw-semibold mb-1">Location *</label>
@@ -75,7 +91,7 @@
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold mb-1">Create Password (min 6 chars) *</label>
                                 <div class="input-group input-group-sm">
-                                    <input type="password" name="password" id="regPassword" class="form-control" minlength="6" required>
+                                    <input type="password" name="password" id="regPassword" class="form-control" placeholder="Choose a password" minlength="6" required>
                                     <button type="button" class="btn btn-outline-secondary toggle-pw" data-target="regPassword">Show</button>
                                 </div>
                             </div>
@@ -97,6 +113,10 @@ document.querySelectorAll('.toggle-pw').forEach(function(btn) {
         input.type = isHidden ? 'text' : 'password';
         this.textContent = isHidden ? 'Hide' : 'Show';
     });
+});
+
+document.getElementById('auxCheck').addEventListener('change', function() {
+    document.getElementById('auxIdBox').classList.toggle('d-none', !this.checked);
 });
 </script>
 {% endblock %}

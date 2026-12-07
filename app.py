@@ -12,6 +12,7 @@ import sqlite3
 import threading
 from dotenv import load_dotenv
 from flask import Flask, Response, flash, g, redirect, render_template, request, session, url_for
+import requests
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -68,6 +69,12 @@ PMC_CATEGORY_SLAS = {
         "res_hours": 8.5,
         "escalation_hours": 8.5,
         "pmc_area": "Odoo & Business App Support (1h Ack / 1 Business Day Cybrosis Escalation)",
+    },
+    "Google Workspace / Email / Cloud Apps": {
+        "ack_mins": 60,
+        "res_hours": 8.5,
+        "escalation_hours": 8.5,
+        "pmc_area": "Cloud & Productivity Apps (1h Ack / 1 Business Day Resolve)",
     },
     "Website & Digital Platforms (IDL / FarmFresh)": {
         "ack_mins": 30,
@@ -134,6 +141,11 @@ BOOTSTRAP_ADMIN_EMAIL = os.environ.get(
 BOOTSTRAP_ADMIN_NAME = os.environ.get("BOOTSTRAP_ADMIN_NAME", "Sani Saleem")
 BOOTSTRAP_ADMIN_PASS = os.environ.get("BOOTSTRAP_ADMIN_PASS", "ChangeMe@2026")
 
+# --- SNIPE-IT REST API CONFIGURATION ---
+SNIPEIT_URL = os.environ.get("SNIPEIT_URL", "").rstrip("/")
+SNIPEIT_API_TOKEN = os.environ.get("SNIPEIT_API_TOKEN", "")
+
+# --- EMAIL / SMTP CONFIGURATION ---
 MAIL_ENABLED = os.environ.get("MAIL_ENABLED", "False").lower() == "true"
 SMTP_SERVER = os.environ.get("SMTP_SERVER", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", 587))
@@ -152,6 +164,113 @@ def get_sla_rule(category):
           "pmc_area": "Helpdesk & User Support (2h Ack / 1 Business Day Resolve)",
       },
   )
+
+
+def snipeit_headers():
+  return {
+      "Authorization": f"Bearer {SNIPEIT_API_TOKEN}",
+      "Accept": "application/json",
+      "Content-Type": "application/json",
+  }
+
+
+def fetch_staff_snipeit_assets(staff_email):
+  """Fetches hardware assets currently checked out to staff_email in Snipe-IT."""
+  if not SNIPEIT_URL or not SNIPEIT_API_TOKEN or not staff_email:
+    return []
+  try:
+    u_resp = requests.get(
+        f"{SNIPEIT_URL}/api/v1/users",
+        headers=snipeit_headers(),
+        params={"search": staff_email, "limit": 5},
+        timeout=3,
+    )
+    if u_resp.status_code != 200:
+      return []
+    users_data = u_resp.json().get("rows", [])
+    matched_user = next(
+        (
+            u
+            for u in users_data
+            if (u.get("email") or "").strip().lower() == staff_email.lower()
+        ),
+        None,
+    )
+    if not matched_user:
+      return []
+
+    a_resp = requests.get(
+        f"{SNIPEIT_URL}/api/v1/users/{matched_user['id']}/assets",
+        headers=snipeit_headers(),
+        timeout=3,
+    )
+    if a_resp.status_code != 200:
+      return []
+
+    assets = []
+    for item in a_resp.json().get("rows", []):
+      tag = item.get("asset_tag") or ""
+      serial = item.get("serial") or ""
+      model_name = (item.get("model") or {}).get("name") or "Device"
+      cat_name = (item.get("category") or {}).get("name") or "Hardware"
+      identifier = tag or serial
+      label = (
+          f"[{cat_name}] {model_name} — Tag: {tag or 'N/A'} | SN:"
+          f" {serial or 'N/A'}"
+      )
+      assets.append({
+          "id": item.get("id"),
+          "identifier": identifier,
+          "tag": tag,
+          "serial": serial,
+          "model": model_name,
+          "category": cat_name,
+          "label": label,
+      })
+    return assets
+  except Exception as e:
+    print(f"[Snipe-IT Lookup Skipped] {e}")
+    return []
+
+
+def log_snipeit_maintenance(asset_tag_or_serial, title, notes, start_date):
+  """Creates a Maintenance audit entry on the matching asset inside Snipe-IT."""
+  if not SNIPEIT_URL or not SNIPEIT_API_TOKEN or not asset_tag_or_serial:
+    return False, "Snipe-IT API not configured in .env"
+  try:
+    search_resp = requests.get(
+        f"{SNIPEIT_URL}/api/v1/hardware",
+        headers=snipeit_headers(),
+        params={"search": asset_tag_or_serial, "limit": 5},
+        timeout=4,
+    )
+    rows = (
+        search_resp.json().get("rows", [])
+        if search_resp.status_code == 200
+        else []
+    )
+    if not rows:
+      return False, f"No Snipe-IT asset matched '{asset_tag_or_serial}'"
+
+    asset_id = rows[0]["id"]
+    maint_resp = requests.post(
+        f"{SNIPEIT_URL}/api/v1/maintenances",
+        headers=snipeit_headers(),
+        json={
+            "asset_id": asset_id,
+            "asset_maintenance_type": "Maintenance",
+            "title": title[:100],
+            "start_date": start_date,
+            "completion_date": start_date,
+            "notes": notes,
+        },
+        timeout=4,
+    )
+    if maint_resp.status_code in (200, 201):
+      return True, f"Logged maintenance on Snipe-IT asset #{asset_id}"
+    return False, f"Snipe-IT returned status {maint_resp.status_code}"
+  except Exception as e:
+    return False, str(e)
 
 
 def parse_dt(dt_str):
@@ -346,6 +465,7 @@ def init_db():
                 location TEXT NOT NULL,
                 department TEXT NOT NULL,
                 asset_tag TEXT,
+                device_summary TEXT DEFAULT '',
                 category TEXT NOT NULL,
                 priority TEXT NOT NULL,
                 description TEXT NOT NULL,
@@ -388,7 +508,6 @@ def init_db():
                 FOREIGN KEY (ticket_id) REFERENCES tickets (id)
             )
         """)
-    # --- DEDICATED AUDIT LOG FOR APPROVAL / FINANCE / PARTS SLA HOLDS ---
     db.execute("""
             CREATE TABLE IF NOT EXISTS ticket_holds (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -457,8 +576,8 @@ def init_db():
             )
         """)
 
-    # Non-destructive column upgrades
     ticket_cols = {
+        "device_summary": "TEXT DEFAULT ''",
         "resolved_at": "TEXT DEFAULT ''",
         "attachment": "TEXT DEFAULT ''",
         "acknowledged_at": "TEXT DEFAULT ''",
@@ -586,7 +705,7 @@ def file_too_large(e):
   return redirect(request.referrer or url_for("index"))
 
 
-# --- UNIFIED AUTHENTICATION ---
+# --- UNIFIED AUTHENTICATION (SIGN IN, SELF-REGISTRATION, PASSWORD RESET) ---
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -624,19 +743,32 @@ def login():
 
 @app.route("/register", methods=["POST"])
 def register_staff():
+  """Self-service registration for regular IDL staff (@idlgroup.com.ng) and auxiliary staff with assigned devices."""
   full_name = request.form["full_name"].strip()
   email = request.form["email"].strip().lower()
   password = request.form["password"]
   location = request.form["location"].strip()
   department = request.form["department"].strip()
+  is_auxiliary = request.form.get("is_auxiliary") == "1"
+  aux_id_or_tag = request.form.get("aux_id_or_tag", "").strip().upper()
 
   if ENFORCE_IDL_DOMAIN and not email.endswith("@idlgroup.com.ng"):
-    flash(
-        "Registration is restricted to official @idlgroup.com.ng email"
-        " addresses.",
-        "danger",
-    )
-    return redirect(url_for("login"))
+    if not is_auxiliary:
+      flash(
+          "Please register with your assigned @idlgroup.com.ng work email, or"
+          " tick the Auxiliary Staff option if you have not been issued a"
+          " company email.",
+          "danger",
+      )
+      return redirect(url_for("login"))
+    if not aux_id_or_tag:
+      flash(
+          "Auxiliary staff registering without an @idlgroup.com.ng email must"
+          " provide their IDL Staff ID or assigned Device Tag (e.g."
+          " IDL-0012).",
+          "danger",
+      )
+      return redirect(url_for("login"))
 
   if len(password) < 6:
     flash("Please choose a password with at least 6 characters.", "danger")
@@ -654,6 +786,11 @@ def register_staff():
     )
     return redirect(url_for("login"))
 
+  display_name = (
+      f"{full_name} [Aux: {aux_id_or_tag}]"
+      if (is_auxiliary and aux_id_or_tag)
+      else full_name
+  )
   now = datetime.now().strftime("%Y-%m-%d %H:%M")
   cur = db.execute(
       """
@@ -661,7 +798,7 @@ def register_staff():
           VALUES (?, ?, ?, ?, ?, 'staff', 1, ?)
       """,
       (
-          full_name,
+          display_name,
           email,
           generate_password_hash(password),
           location,
@@ -675,7 +812,7 @@ def register_staff():
   session["user_id"] = cur.lastrowid
   session["is_admin"] = False
   flash(
-      f"Account created! Welcome to the IDL IT Helpdesk, {full_name}.",
+      f"Account created! Welcome to the IDL IT Helpdesk, {display_name}.",
       "success",
   )
   return redirect(url_for("index"))
@@ -789,7 +926,23 @@ def index():
     staff_email = user["email"]
     location = request.form.get("location", user["location"]).strip()
     department = request.form.get("department", user["department"]).strip()
-    asset_tag = request.form.get("asset_tag", "").strip().upper()
+
+    # Handle Snipe-IT device dropdown OR manual tag/serial input OR non-device issue
+    selected_device = request.form.get("selected_device", "").strip()
+    manual_tag = request.form.get("asset_tag", "").strip().upper()
+    device_summary = ""
+
+    if selected_device == "NON_DEVICE":
+      asset_tag = ""
+      device_summary = "Non-Device / Cloud / Software Issue"
+    elif "||" in selected_device:
+      asset_tag, device_summary = selected_device.split("||", 1)
+      asset_tag = asset_tag.strip().upper()
+      device_summary = device_summary.strip()
+    else:
+      asset_tag = manual_tag
+      device_summary = f"Manual Tag/SN: {asset_tag}" if asset_tag else ""
+
     category = request.form["category"]
     priority = request.form["priority"]
     description = request.form["description"].strip()
@@ -818,9 +971,10 @@ def index():
         """
             INSERT INTO tickets (
                 staff_name, staff_email, location, department, asset_tag,
-                category, priority, description, attachment, status,
-                created_at, updated_at, resolved_at, logged_after_hours, submitted_ip
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
+                device_summary, category, priority, description, attachment,
+                status, created_at, updated_at, resolved_at,
+                logged_after_hours, submitted_ip
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
         """,
         (
             staff_name,
@@ -828,6 +982,7 @@ def index():
             location,
             department,
             asset_tag,
+            device_summary,
             category,
             priority,
             description,
@@ -860,7 +1015,7 @@ def index():
         f" {sla_rule['res_hours']} working hrs\n"
         f"Staff: {staff_name} ({staff_email}) | {department} | {location}\n"
         f"Category: {category} | Priority: {priority}\n"
-        f"Asset/Serial: {asset_tag or 'Not provided'}\n\n"
+        f"Device: {device_summary or asset_tag or 'Non-Device / Not provided'}\n\n"
         f"Description:\n{description}\n\n"
         f"Command Center: {admin_url}\n"
     )
@@ -888,6 +1043,8 @@ def index():
       (user["email"],),
   ).fetchall()
 
+  assigned_assets = fetch_staff_snipeit_assets(user["email"])
+
   return render_template(
       "index.html",
       submitted_code=submitted["code"] if submitted else None,
@@ -900,6 +1057,7 @@ def index():
           "department": user["department"],
           "role": user["role"],
       },
+      assigned_assets=assigned_assets,
       my_tickets=my_tickets,
       locations=IDL_LOCATIONS,
       departments=IDL_DEPARTMENTS,
@@ -998,7 +1156,6 @@ def evaluate_ticket_sla(row, now_dt):
       business_minutes_between(created_dt, end_ref_dt) if created_dt else 0.0
   )
 
-  # Calculate banked hold minutes + any currently active hold minutes
   hold_mins = float(t.get("total_hold_mins") or 0.0)
   hold_start_dt = parse_dt(t.get("hold_started_at"))
   if t["status"] == "Pending Approval / Parts" and hold_start_dt:
@@ -1009,7 +1166,6 @@ def evaluate_ticket_sla(row, now_dt):
   t["hold_hours"] = round(hold_mins / 60.0, 2)
   t["hours_open"] = round(net_working_mins / 60.0, 2)
 
-  # 1. Working-Hours Acknowledgement SLA
   if ack_dt and created_dt:
     ack_mins_taken = round(business_minutes_between(created_dt, ack_dt), 1)
     t["ack_mins_taken"] = ack_mins_taken
@@ -1027,7 +1183,6 @@ def evaluate_ticket_sla(row, now_dt):
         else "Pending Ack"
     )
 
-  # 2. Net Working-Hours Resolution SLA (excluding verified Approval/Parts hold time)
   if t["status"] == "Resolved" and res_dt and created_dt:
     res_hours_taken = round(net_working_mins / 60.0, 2)
     t["res_hours_taken"] = res_hours_taken
@@ -1048,7 +1203,6 @@ def evaluate_ticket_sla(row, now_dt):
     else:
       t["res_status"] = "Within SLA"
 
-  # 3. Documentation SLA (within 1 business day = 8.5 working hours of resolution)
   updated_dt = parse_dt(t.get("updated_at"))
   if t["status"] == "Resolved" and res_dt and updated_dt:
     doc_delay_hrs = business_minutes_between(res_dt, updated_dt) / 60.0
@@ -1414,6 +1568,7 @@ def admin():
       is_super_admin=is_super_admin,
       current_admin_name=user["full_name"],
       current_admin_email=user["email"],
+      snipeit_enabled=bool(SNIPEIT_URL and SNIPEIT_API_TOKEN),
       mail_enabled=MAIL_ENABLED,
   )
 
@@ -1540,7 +1695,7 @@ def admin_toggle_user_active(user_id):
   return redirect(url_for("admin"))
 
 
-# --- TICKET ACTIONS (ACKNOWLEDGE, UPDATE, PROOF-BACKED SLA HOLD) ---
+# --- TICKET ACTIONS (ACKNOWLEDGE, UPDATE, PROOF-BACKED SLA HOLD, SNIPE-IT SYNC) ---
 
 
 @app.route("/admin/acknowledge/<int:ticket_id>", methods=["POST"])
@@ -1590,6 +1745,29 @@ def acknowledge_ticket(ticket_id):
   return redirect(url_for("admin"))
 
 
+@app.route("/admin/sync-snipeit/<int:ticket_id>", methods=["POST"])
+@it_staff_required
+def sync_ticket_to_snipeit(ticket_id):
+  db = get_db()
+  t = db.execute("SELECT * FROM tickets WHERE id = ?", (ticket_id,)).fetchone()
+  if not t or not t["asset_tag"]:
+    flash(
+        "Ticket has no Asset Tag or Serial Number to sync with Snipe-IT.",
+        "warning",
+    )
+    return redirect(url_for("admin"))
+
+  ok, msg = log_snipeit_maintenance(
+      t["asset_tag"],
+      f"[{t['ticket_code']}] {t['category']}",
+      f"Issue: {t['description']}\nResolution: {t['resolution_notes']}\nHandled"
+      f" by: {t['handled_by_name']}",
+      datetime.now().strftime("%Y-%m-%d"),
+  )
+  flash(msg, "success" if ok else "warning")
+  return redirect(url_for("admin"))
+
+
 @app.route("/admin/update/<int:ticket_id>", methods=["POST"])
 @it_staff_required
 def update_ticket(ticket_id):
@@ -1614,8 +1792,10 @@ def update_ticket(ticket_id):
   if not ticket:
     return redirect(url_for("admin"))
 
-  # Require documented proof/reference whenever pausing SLA for Finance / Approval / Parts
-  if new_status == "Pending Approval / Parts" and ticket["status"] != "Pending Approval / Parts":
+  if (
+      new_status == "Pending Approval / Parts"
+      and ticket["status"] != "Pending Approval / Parts"
+  ):
     if not approval_dependency or not approval_ref:
       flash(
           "To pause the SLA clock for Approval/Finance/Parts, you must select"
@@ -1645,8 +1825,10 @@ def update_ticket(ticket_id):
   saved_ref = ticket["approval_ref"] or ""
   saved_proof = ticket["approval_proof"] or ""
 
-  # 1. Entering Pending Approval / Parts -> Open a new verified Hold Audit Record
-  if new_status == "Pending Approval / Parts" and ticket["status"] != "Pending Approval / Parts":
+  if (
+      new_status == "Pending Approval / Parts"
+      and ticket["status"] != "Pending Approval / Parts"
+  ):
     hold_started_at = now
     is_routine = 0
     saved_dep = approval_dependency
@@ -1673,8 +1855,10 @@ def update_ticket(ticket_id):
         ),
     )
 
-  # 2. Leaving Pending Approval / Parts -> Close the active Hold Audit Record & bank working minutes
-  elif ticket["status"] == "Pending Approval / Parts" and new_status != "Pending Approval / Parts":
+  elif (
+      ticket["status"] == "Pending Approval / Parts"
+      and new_status != "Pending Approval / Parts"
+  ):
     hs_dt = parse_dt(hold_started_at)
     held_this_cycle = (
         business_minutes_between(hs_dt, now_dt) if hs_dt else 0.0
@@ -2101,6 +2285,7 @@ def export_csv():
       "Location",
       "Department",
       "Asset / Serial Number",
+      "Device Summary",
       "Category",
       "Priority",
       "Logged After Hours?",
@@ -2136,6 +2321,7 @@ def export_csv():
         ev["location"],
         ev["department"],
         ev["asset_tag"],
+        ev.get("device_summary", ""),
         ev["category"],
         ev["priority"],
         "Yes (Clock Paused)" if ev.get("logged_after_hours") else "No",
@@ -2284,10 +2470,12 @@ def export_pmc_pack():
   writer.writerow([])
 
   writer.writerow(["SECTION 2: ATTENDED TICKET AUDIT LOG (GROSS vs. VERIFIED HOLD vs. NET IT TIME)"])
-  writer.writerow(["Ticket ID", "Category", "Location", "Status", "Created At", "Acknowledged By", "Ack Mins", "Ack SLA", "Handled By", "Gross Hrs", "Verified Hold Hrs", "Net IT Hrs", "Res SLA", "Approval Dependency", "Proof Ref"])
+  writer.writerow(["Ticket ID", "Category", "Device", "Location", "Status", "Created At", "Acknowledged By", "Ack Mins", "Ack SLA", "Handled By", "Gross Hrs", "Verified Hold Hrs", "Net IT Hrs", "Res SLA", "Approval Dependency", "Proof Ref"])
   for t in scoped_tickets:
     writer.writerow([
-        t["ticket_code"], t["category"], t["location"], t["status"], t["created_at"],
+        t["ticket_code"], t["category"],
+        t.get("device_summary") or t.get("asset_tag") or "Non-Device",
+        t["location"], t["status"], t["created_at"],
         f"{t.get('acknowledged_by_name', '')} ({t.get('acknowledged_by_email', '')})".strip(" ()"),
         t["ack_mins_taken"] if t["ack_mins_taken"] is not None else "",
         t["ack_status"],

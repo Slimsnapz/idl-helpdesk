@@ -1,5 +1,7 @@
 venv/
 .env
 *.db
+*.sqlite3
 __pycache__/
 static/uploads/*
+!static/uploads/.gitkeep

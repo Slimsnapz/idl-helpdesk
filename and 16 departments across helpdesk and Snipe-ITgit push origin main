@@ -1,0 +1,240 @@
+[1mdiff --git a/app.py b/app.py[m
+[1mindex 3cebfa6..ed25012 100644[m
+[1m--- a/app.py[m
+[1m+++ b/app.py[m
+[36m@@ -14,6 +14,33 @@[m [mfrom flask import Flask, Response, flash, g, redirect, render_template, request,[m
+ from werkzeug.security import check_password_hash, generate_password_hash[m
+ from werkzeug.utils import secure_filename[m
+ [m
+[32m+[m[32mIDL_LOCATIONS = [[m
+[32m+[m[32m    "Jos - Head Office",[m
+[32m+[m[32m    "Jos - Vom",[m
+[32m+[m[32m    "Abuja - Maitama",[m
+[32m+[m[32m    "Abuja - Gwagwalada",[m
+[32m+[m[32m    "Lagos - Ajuwon",[m
+[32m+[m[32m][m
+[32m+[m
+[32m+[m[32mIDL_DEPARTMENTS = [[m
+[32m+[m[32m    "Agribusiness & Consulting",[m
+[32m+[m[32m    "Chairman's Office",[m
+[32m+[m[32m    "Facilities",[m
+[32m+[m[32m    "Finance",[m
+[32m+[m[32m    "Human Resources",[m
+[32m+[m[32m    "IT Department",[m
+[32m+[m[32m    "Internal Audit & Control",[m
+[32m+[m[32m    "Logistics & Distribution",[m
+[32m+[m[32m    "MD Suite",[m
+[32m+[m[32m    "MD's/COO's Office",[m
+[32m+[m[32m    "Processing",[m
+[32m+[m[32m    "Procurement",[m
+[32m+[m[32m    "Quality Assurance",[m
+[32m+[m[32m    "Sales & Marketing",[m
+[32m+[m[32m    "Store",[m
+[32m+[m[32m    "Technical Services",[m
+[32m+[m[32m][m
+[32m+[m
+ BASE_DIR = os.path.abspath(os.path.dirname(__file__))[m
+ load_dotenv(os.path.join(BASE_DIR, ".env"))[m
+ [m
+[36m@@ -248,6 +275,13 @@[m [mdef index():[m
+     description = request.form["description"].strip()[m
+     now = datetime.now().strftime("%Y-%m-%d %H:%M")[m
+ [m
+[32m+[m[32m    if location not in IDL_LOCATIONS or department not in IDL_DEPARTMENTS:[m
+[32m+[m[32m      flash([m
+[32m+[m[32m          "Please select a valid Location and Department from the dropdown list.",[m
+[32m+[m[32m          "danger",[m
+[32m+[m[32m      )[m
+[32m+[m[32m      return redirect(url_for("index"))[m
+[32m+[m
+     attachment_filename = ""[m
+     saved_filepath = None[m
+     file = request.files.get("screenshot")[m
+[36m@@ -470,6 +504,8 @@[m [mdef index():[m
+       "index.html",[m
+       submitted_code=submitted["code"] if submitted else None,[m
+       staff_email=submitted["email"] if submitted else None,[m
+[32m+[m[32m      locations=IDL_LOCATIONS,[m
+[32m+[m[32m      departments=IDL_DEPARTMENTS,[m
+   )[m
+ [m
+ [m
+[36m@@ -589,6 +625,7 @@[m [mdef logout():[m
+ def admin():[m
+   status_filter = request.args.get("status", "Active")[m
+   location_filter = request.args.get("location", "All")[m
+[32m+[m[32m  department_filter = request.args.get("department", "All")[m
+   category_filter = request.args.get("category", "All")[m
+ [m
+   db = get_db()[m
+[36m@@ -605,6 +642,10 @@[m [mdef admin():[m
+     query += " AND location = ?"[m
+     params.append(location_filter)[m
+ [m
+[32m+[m[32m  if department_filter != "All":[m
+[32m+[m[32m    query += " AND department = ?"[m
+[32m+[m[32m    params.append(department_filter)[m
+[32m+[m
+   if category_filter != "All":[m
+     query += " AND category = ?"[m
+     params.append(category_filter)[m
+[36m@@ -640,12 +681,22 @@[m [mdef admin():[m
+     for t in tickets:[m
+       t["messages"] = msgs_by_ticket.get(t["id"], [])[m
+ [m
+[31m-  locations = [[m
+[32m+[m[32m  db_locations = [[m
+       row["location"][m
+       for row in db.execute([m
+           "SELECT DISTINCT location FROM tickets ORDER BY location"[m
+       ).fetchall()[m
+   ][m
+[32m+[m[32m  locations = list(dict.fromkeys(IDL_LOCATIONS + db_locations))[m
+[32m+[m
+[32m+[m[32m  db_departments = [[m
+[32m+[m[32m      row["department"][m
+[32m+[m[32m      for row in db.execute([m
+[32m+[m[32m          "SELECT DISTINCT department FROM tickets ORDER BY department"[m
+[32m+[m[32m      ).fetchall()[m
+[32m+[m[32m  ][m
+[32m+[m[32m  departments = list(dict.fromkeys(IDL_DEPARTMENTS + db_departments))[m
+[32m+[m
+   categories = [[m
+       row["category"][m
+       for row in db.execute([m
+[36m@@ -749,9 +800,11 @@[m [mdef admin():[m
+       "admin.html",[m
+       tickets=tickets,[m
+       locations=locations,[m
+[32m+[m[32m      departments=departments,[m
+       categories=categories,[m
+       status_filter=status_filter,[m
+       location_filter=location_filter,[m
+[32m+[m[32m      department_filter=department_filter,[m
+       category_filter=category_filter,[m
+       stats=stats,[m
+       location_stats=location_stats,[m
+[36m@@ -914,6 +967,7 @@[m [mdef test_email():[m
+ def export_csv():[m
+   status_filter = request.args.get("status", "All")[m
+   location_filter = request.args.get("location", "All")[m
+[32m+[m[32m  department_filter = request.args.get("department", "All")[m
+   category_filter = request.args.get("category", "All")[m
+ [m
+   db = get_db()[m
+[36m@@ -930,6 +984,10 @@[m [mdef export_csv():[m
+     query += " AND location = ?"[m
+     params.append(location_filter)[m
+ [m
+[32m+[m[32m  if department_filter != "All":[m
+[32m+[m[32m    query += " AND department = ?"[m
+[32m+[m[32m    params.append(department_filter)[m
+[32m+[m
+   if category_filter != "All":[m
+     query += " AND category = ?"[m
+     params.append(category_filter)[m
+[1mdiff --git a/templates/admin.html b/templates/admin.html[m
+[1mindex 02604f9..fb4fe65 100644[m
+[1m--- a/templates/admin.html[m
+[1m+++ b/templates/admin.html[m
+[36m@@ -11,7 +11,7 @@[m
+                 {{ 'Test Email Alerts (Active)' if mail_enabled else 'Email Alerts (Off)' }}[m
+             </button>[m
+         </form>[m
+[31m-        <a href="{{ url_for('export_csv', status=status_filter, location=location_filter, category=category_filter) }}" class="btn btn-sm btn-ff-green">[m
+[32m+[m[32m        <a href="{{ url_for('export_csv', status=status_filter, location=location_filter, department=department_filter, category=category_filter) }}" class="btn btn-sm btn-ff-green">[m
+             Export CSV Report[m
+         </a>[m
+     </div>[m
+[36m@@ -135,23 +135,23 @@[m
+     <div class="card-body p-3">[m
+         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">[m
+             <div class="btn-group flex-wrap" role="group">[m
+[31m-                <a href="{{ url_for('admin', status='Active', location=location_filter, category=category_filter) }}"[m
+[32m+[m[32m                <a href="{{ url_for('admin', status='Active', location=location_filter, department=department_filter, category=category_filter) }}"[m
+                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Active' else 'btn-outline-secondary' }}">[m
+                     Active Queue ({{ stats['active'] }})[m
+                 </a>[m
+[31m-                <a href="{{ url_for('admin', status='Open', location=location_filter, category=category_filter) }}"[m
+[32m+[m[32m                <a href="{{ url_for('admin', status='Open', location=location_filter, department=department_filter, category=category_filter) }}"[m
+                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Open' else 'btn-outline-secondary' }}">[m
+                     Open ({{ stats['open'] }})[m
+                 </a>[m
+[31m-                <a href="{{ url_for('admin', status='In Progress', location=location_filter, category=category_filter) }}"[m
+[32m+[m[32m                <a href="{{ url_for('admin', status='In Progress', location=location_filter, department=department_filter, category=category_filter) }}"[m
+                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'In Progress' else 'btn-outline-secondary' }}">[m
+                     In Progress ({{ stats['in_progress'] }})[m
+                 </a>[m
+[31m-                <a href="{{ url_for('admin', status='Resolved', location=location_filter, category=category_filter) }}"[m
+[32m+[m[32m                <a href="{{ url_for('admin', status='Resolved', location=location_filter, department=department_filter, category=category_filter) }}"[m
+                    class="btn btn-sm {{ 'btn-ff-green' if status_filter == 'Resolved' else 'btn-outline-secondary' }}">[m
+                     Resolved Archive ({{ stats['resolved'] }})[m
+                 </a>[m
+[31m-                <a href="{{ url_for('admin', status='All', location=location_filter, category=category_filter) }}"[m
+[32m+[m[32m                <a href="{{ url_for('admin', status='All', location=location_filter, department=department_filter, category=category_filter) }}"[m
+                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'All' else 'btn-outline-secondary' }}">[m
+                     All ({{ stats['total'] }})[m
+                 </a>[m
+[36m@@ -165,6 +165,12 @@[m
+                     <option value="{{ loc }}" {{ 'selected' if location_filter == loc else '' }}>{{ loc }}</option>[m
+                     {% endfor %}[m
+                 </select>[m
+[32m+[m[32m                <select name="department" class="form-select form-select-sm" style="width: auto;">[m
+[32m+[m[32m                    <option value="All">All Departments</option>[m
+[32m+[m[32m                    {% for dept in departments %}[m
+[32m+[m[32m                    <option value="{{ dept }}" {{ 'selected' if department_filter == dept else '' }}>{{ dept }}</option>[m
+[32m+[m[32m                    {% endfor %}[m
+[32m+[m[32m                </select>[m
+                 <select name="category" class="form-select form-select-sm" style="width: auto;">[m
+                     <option value="All">All Categories</option>[m
+                     {% for cat in categories %}[m
+[36m@@ -297,7 +303,7 @@[m
+             {% if status_filter == 'Active' %}[m
+                 All logged issues are currently resolved! Switch to <strong>Resolved Archive</strong> above to review closed tickets.[m
+             {% else %}[m
+[31m-                Try clearing your location or category filters above.[m
+[32m+[m[32m                Try clearing your location, department, or category filters above.[m
+             {% endif %}[m
+         </p>[m
+     </div>[m
+[1mdiff --git a/templates/index.html b/templates/index.html[m
+[1mindex 3f9462b..2118e70 100644[m
+[1m--- a/templates/index.html[m
+[1m+++ b/templates/index.html[m
+[36m@@ -36,18 +36,19 @@[m
+                             <label class="form-label fw-semibold">Location / Branch *</label>[m
+                             <select name="location" class="form-select" required>[m
+                                 <option value="" selected disabled>-- Select Your Location --</option>[m
+[31m-                                <option value="Jos HQ (6 Keana Road)">Jos HQ (6 Keana Road)</option>[m
+[31m-                                <option value="Vom Farm & Processing Plant">Vom Farm & Processing Plant</option>[m
+[31m-                                <option value="Abuja Regional Office">Abuja Regional Office</option>[m
+[31m-                                <option value="Kano Depot">Kano Depot</option>[m
+[31m-                                <option value="Lagos Depot">Lagos Depot</option>[m
+[31m-                                <option value="Kaduna Depot">Kaduna Depot</option>[m
+[31m-                                <option value="Other Branch / Field Location">Other Branch / Field Location</option>[m
+[32m+[m[32m                                {% for loc in locations %}[m
+[32m+[m[32m                                <option value="{{ loc }}">{{ loc }}</option>[m
+[32m+[m[32m                                {% endfor %}[m
+                             </select>[m
+                         </div>[m
+                         <div class="col-md-6">[m
+                             <label class="form-label fw-semibold">Department *</label>[m
+[31m-                            <input type="text" name="department" class="form-control" placeholder="e.g. Production, Sales, Accounts, Supply Chain" required>[m
+[32m+[m[32m                            <select name="department" class="form-select" required>[m
+[32m+[m[32m                                <option value="" selected disabled>-- Select Your Department --</option>[m
+[32m+[m[32m                                {% for dept in departments %}[m
+[32m+[m[32m                                <option value="{{ dept }}">{{ dept }}</option>[m
+[32m+[m[32m                                {% endfor %}[m
+[32m+[m[32m                            </select>[m
+                         </div>[m
+                     </div>[m
+ [m
+[36m@@ -64,7 +65,7 @@[m
+                             </div>[m
+                             <div class="collapse mt-1" id="serialHelp">[m
+                                 <div class="p-2 rounded small bg-light border text-muted">[m
+[31m-                                    Check the sticker underneath your laptop/printer, or on Windows press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>. Leave blank if your PC won't turn on.[m
+[32m+[m[32m                                    <strong>Chromebook:</strong> Press <strong>Alt + V</strong> on the sign-in screen to see your Serial Number, or check the barcode sticker underneath your laptop/printer. (On Windows, press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>.) Leave blank if your device won't turn on.[m
+                                 </div>[m
+                             </div>[m
+                         </div>[m

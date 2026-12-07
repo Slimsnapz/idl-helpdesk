@@ -1,11 +1,12 @@
 import csv
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from email.message import EmailMessage
 from functools import wraps
 import html
 import io
 import mimetypes
 import os
+import secrets
 import smtplib
 import sqlite3
 import threading
@@ -41,6 +42,73 @@ IDL_DEPARTMENTS = [
     "Technical Services",
 ]
 
+APPROVAL_DEPENDENCIES = [
+    "Finance Department (Payment / Fund Release)",
+    "Procurement Department (Vendor Quote / LPO)",
+    "MD / COO / Executive Management Approval",
+    "Departmental HOD Approval",
+    "IT Manager Approval",
+    "External Vendor / Spare Parts Delivery",
+]
+
+# --- OFFICIAL IDL WORKING HOURS (07:30 AM - 04:00 PM, MON-FRI = 8.5 hrs / 510 mins per business day) ---
+WORK_START = time(7, 30)
+WORK_END = time(16, 0)
+BUSINESS_DAY_HOURS = 8.5
+
+PMC_CATEGORY_SLAS = {
+    "Network & Connectivity": {
+        "ack_mins": 30,
+        "res_hours": 4.0,
+        "escalation_hours": 1.0,
+        "pmc_area": "Network & Connectivity Support (30m Ack / 4h Working Restore)",
+    },
+    "Odoo & Business Applications": {
+        "ack_mins": 60,
+        "res_hours": 8.5,
+        "escalation_hours": 8.5,
+        "pmc_area": "Odoo & Business App Support (1h Ack / 1 Business Day Cybrosis Escalation)",
+    },
+    "Website & Digital Platforms (IDL / FarmFresh)": {
+        "ack_mins": 30,
+        "res_hours": 4.0,
+        "escalation_hours": 1.0,
+        "pmc_area": "Website & Digital Platform Support (30m Report / 1h Investigate)",
+    },
+    "Hardware & Software Troubleshooting": {
+        "ack_mins": 120,
+        "res_hours": 17.0,
+        "escalation_hours": 8.5,
+        "pmc_area": "Hardware & Software Troubleshooting (2h Ack / 2 Business Days Routine Resolve)",
+    },
+    "User Onboarding & Offboarding": {
+        "ack_mins": 120,
+        "res_hours": 17.0,
+        "escalation_hours": 8.5,
+        "pmc_area": "User Onboarding & Offboarding (Pre-Resumption / Last Working Day)",
+    },
+    "Work Tools & Device Deployment": {
+        "ack_mins": 120,
+        "res_hours": 17.0,
+        "escalation_hours": 8.5,
+        "pmc_area": "Work Tools Configuration & Deployment (2 Business Days)",
+    },
+    "Security & Access Control": {
+        "ack_mins": 30,
+        "res_hours": 8.5,
+        "escalation_hours": 1.0,
+        "pmc_area": "Preventive Maintenance & Security (Immediate Escalation)",
+    },
+    "General IT Support": {
+        "ack_mins": 120,
+        "res_hours": 8.5,
+        "escalation_hours": 8.5,
+        "pmc_area": "Helpdesk & User Support (2h Ack / Routine Resolution)",
+    },
+}
+
+IDL_CATEGORIES = list(PMC_CATEGORY_SLAS.keys())
+
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
@@ -54,16 +122,18 @@ UPLOAD_FOLDER = os.path.join(BASE_DIR, "static", "uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 app.config["UPLOAD_FOLDER"] = UPLOAD_FOLDER
-app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024  # 5 MB max upload size
-ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp"}
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp", "pdf"}
 
-# --- IT ADMIN CREDENTIALS ---
-ADMIN_USERNAME = os.environ.get("ADMIN_USER", "itadmin")
-ADMIN_PASSWORD_HASH = generate_password_hash(
-    os.environ.get("ADMIN_PASS", "IDLHelpdesk@2026")
+ENFORCE_IDL_DOMAIN = (
+    os.environ.get("ENFORCE_IDL_DOMAIN", "True").lower() == "true"
 )
+BOOTSTRAP_ADMIN_EMAIL = os.environ.get(
+    "BOOTSTRAP_ADMIN_EMAIL", "ssaleem@idlgroup.com.ng"
+).lower()
+BOOTSTRAP_ADMIN_NAME = os.environ.get("BOOTSTRAP_ADMIN_NAME", "Sani Saleem")
+BOOTSTRAP_ADMIN_PASS = os.environ.get("BOOTSTRAP_ADMIN_PASS", "ChangeMe@2026")
 
-# --- EMAIL / SMTP CONFIGURATION ---
 MAIL_ENABLED = os.environ.get("MAIL_ENABLED", "False").lower() == "true"
 SMTP_SERVER = os.environ.get("SMTP_SERVER", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", 587))
@@ -72,11 +142,72 @@ SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
 IT_ALERT_EMAIL = os.environ.get("IT_ALERT_EMAIL", "")
 
 
+def get_sla_rule(category):
+  return PMC_CATEGORY_SLAS.get(
+      category,
+      {
+          "ack_mins": 120,
+          "res_hours": 8.5,
+          "escalation_hours": 8.5,
+          "pmc_area": "Helpdesk & User Support (2h Ack / 1 Business Day Resolve)",
+      },
+  )
+
+
+def parse_dt(dt_str):
+  if not dt_str:
+    return None
+  for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
+    try:
+      return datetime.strptime(dt_str.strip(), fmt)
+    except ValueError:
+      continue
+  return None
+
+
+def is_within_working_hours(dt):
+  if dt.weekday() >= 5:
+    return False
+  return WORK_START <= dt.time() <= WORK_END
+
+
+def business_minutes_between(start_dt, end_dt):
+  """Counts ONLY working minutes between Mon-Fri 07:30 and 16:00."""
+  if not start_dt or not end_dt or end_dt <= start_dt:
+    return 0.0
+  total_mins = 0.0
+  cur_date = start_dt.date()
+  end_date = end_dt.date()
+  while cur_date <= end_date:
+    if cur_date.weekday() < 5:
+      day_start = datetime.combine(cur_date, WORK_START)
+      day_end = datetime.combine(cur_date, WORK_END)
+      seg_start = max(start_dt, day_start)
+      seg_end = min(end_dt, day_end)
+      if seg_end > seg_start:
+        total_mins += (seg_end - seg_start).total_seconds() / 60.0
+    cur_date += timedelta(days=1)
+  return total_mins
+
+
 def allowed_file(filename):
   return (
       "." in filename
       and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
   )
+
+
+def save_uploaded_file(file_storage, prefix=""):
+  if not file_storage or file_storage.filename == "":
+    return "", None
+  if not allowed_file(file_storage.filename):
+    return None, None
+  clean_name = secure_filename(file_storage.filename)
+  timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+  saved_name = f"{prefix}{timestamp}_{clean_name}"
+  saved_path = os.path.join(app.config["UPLOAD_FOLDER"], saved_name)
+  file_storage.save(saved_path)
+  return saved_name, saved_path
 
 
 def build_email_message(
@@ -93,7 +224,6 @@ def build_email_message(
   msg["Subject"] = subject
   msg["From"] = f"IDL IT Support <{SMTP_USER}>"
   msg["To"] = to_email
-
   if reply_to:
     msg["Reply-To"] = reply_to
   if message_id:
@@ -101,12 +231,9 @@ def build_email_message(
   if in_reply_to:
     msg["In-Reply-To"] = in_reply_to
     msg["References"] = in_reply_to
-
   msg.set_content(text_body)
-
   if html_body:
     msg.add_alternative(html_body, subtype="html")
-
   if attachment_path and os.path.exists(attachment_path):
     mime_type, _ = mimetypes.guess_type(attachment_path)
     maintype, subtype = (
@@ -119,7 +246,6 @@ def build_email_message(
           subtype=subtype,
           filename=os.path.basename(attachment_path),
       )
-
   return msg
 
 
@@ -199,6 +325,19 @@ def init_db():
   with app.app_context():
     db = get_db()
     db.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                full_name TEXT NOT NULL,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                location TEXT NOT NULL,
+                department TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'staff',
+                is_active INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            )
+        """)
+    db.execute("""
             CREATE TABLE IF NOT EXISTS tickets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 ticket_code TEXT UNIQUE,
@@ -215,7 +354,24 @@ def init_db():
                 resolution_notes TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                resolved_at TEXT DEFAULT ''
+                resolved_at TEXT DEFAULT '',
+                acknowledged_at TEXT DEFAULT '',
+                acknowledged_by_name TEXT DEFAULT '',
+                acknowledged_by_email TEXT DEFAULT '',
+                handled_by_name TEXT DEFAULT '',
+                handled_by_email TEXT DEFAULT '',
+                logged_after_hours INTEGER DEFAULT 0,
+                submitted_ip TEXT DEFAULT '',
+                escalated_to TEXT DEFAULT '',
+                escalated_at TEXT DEFAULT '',
+                escalation_target_date TEXT DEFAULT '',
+                last_followup_at TEXT DEFAULT '',
+                is_routine INTEGER DEFAULT 1,
+                hold_started_at TEXT DEFAULT '',
+                total_hold_mins REAL DEFAULT 0.0,
+                approval_dependency TEXT DEFAULT '',
+                approval_ref TEXT DEFAULT '',
+                approval_proof TEXT DEFAULT ''
             )
         """)
     db.execute("""
@@ -224,30 +380,201 @@ def init_db():
                 ticket_id INTEGER NOT NULL,
                 sender_role TEXT NOT NULL,
                 sender_name TEXT NOT NULL,
+                sender_email TEXT DEFAULT '',
                 message TEXT NOT NULL,
                 status_change TEXT DEFAULT '',
+                proof_file TEXT DEFAULT '',
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (ticket_id) REFERENCES tickets (id)
             )
         """)
-    existing_cols = [
-        row["name"]
-        for row in db.execute("PRAGMA table_info(tickets)").fetchall()
+    # --- DEDICATED AUDIT LOG FOR APPROVAL / FINANCE / PARTS SLA HOLDS ---
+    db.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_holds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ticket_id INTEGER NOT NULL,
+                ticket_code TEXT NOT NULL,
+                dependency_type TEXT NOT NULL,
+                reference_note TEXT NOT NULL,
+                proof_file TEXT DEFAULT '',
+                paused_at TEXT NOT NULL,
+                resumed_at TEXT DEFAULT '',
+                working_mins_held REAL DEFAULT 0.0,
+                paused_by_name TEXT NOT NULL,
+                paused_by_email TEXT NOT NULL,
+                resumed_by_name TEXT DEFAULT '',
+                resumed_by_email TEXT DEFAULT '',
+                FOREIGN KEY (ticket_id) REFERENCES tickets (id)
+            )
+        """)
+    db.execute("""
+            CREATE TABLE IF NOT EXISTS ops_checks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                check_type TEXT NOT NULL,
+                target_name TEXT NOT NULL,
+                location TEXT NOT NULL,
+                status TEXT NOT NULL,
+                findings TEXT DEFAULT '',
+                action_taken TEXT DEFAULT '',
+                checked_by_name TEXT DEFAULT '',
+                checked_by_email TEXT DEFAULT '',
+                checked_at TEXT NOT NULL
+            )
+        """)
+    db.execute("""
+            CREATE TABLE IF NOT EXISTS pm_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                month_label TEXT NOT NULL,
+                location TEXT NOT NULL,
+                scheduled_count INTEGER DEFAULT 0,
+                completed_count INTEGER DEFAULT 0,
+                deferred_count INTEGER DEFAULT 0,
+                deferral_reason TEXT DEFAULT '',
+                revised_date TEXT DEFAULT '',
+                endpoint_av_verified INTEGER DEFAULT 1,
+                docs_audited INTEGER DEFAULT 1,
+                notes TEXT DEFAULT '',
+                recorded_by_name TEXT DEFAULT '',
+                recorded_by_email TEXT DEFAULT '',
+                recorded_at TEXT NOT NULL
+            )
+        """)
+    db.execute("""
+            CREATE TABLE IF NOT EXISTS vendor_issues (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                vendor_name TEXT NOT NULL,
+                ticket_code TEXT DEFAULT '',
+                issue_summary TEXT NOT NULL,
+                agreed_action TEXT DEFAULT '',
+                target_date TEXT NOT NULL,
+                status TEXT DEFAULT 'Open',
+                last_followup_at TEXT NOT NULL,
+                escalated_to_manager INTEGER DEFAULT 0,
+                notes TEXT DEFAULT '',
+                logged_by_name TEXT DEFAULT '',
+                logged_by_email TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            )
+        """)
+
+    # Non-destructive column upgrades
+    ticket_cols = {
+        "resolved_at": "TEXT DEFAULT ''",
+        "attachment": "TEXT DEFAULT ''",
+        "acknowledged_at": "TEXT DEFAULT ''",
+        "acknowledged_by_name": "TEXT DEFAULT ''",
+        "acknowledged_by_email": "TEXT DEFAULT ''",
+        "handled_by_name": "TEXT DEFAULT ''",
+        "handled_by_email": "TEXT DEFAULT ''",
+        "logged_after_hours": "INTEGER DEFAULT 0",
+        "submitted_ip": "TEXT DEFAULT ''",
+        "escalated_to": "TEXT DEFAULT ''",
+        "escalated_at": "TEXT DEFAULT ''",
+        "escalation_target_date": "TEXT DEFAULT ''",
+        "last_followup_at": "TEXT DEFAULT ''",
+        "is_routine": "INTEGER DEFAULT 1",
+        "hold_started_at": "TEXT DEFAULT ''",
+        "total_hold_mins": "REAL DEFAULT 0.0",
+        "approval_dependency": "TEXT DEFAULT ''",
+        "approval_ref": "TEXT DEFAULT ''",
+        "approval_proof": "TEXT DEFAULT ''",
+    }
+    existing_t = [
+        r["name"] for r in db.execute("PRAGMA table_info(tickets)").fetchall()
     ]
-    if "resolved_at" not in existing_cols:
-      db.execute("ALTER TABLE tickets ADD COLUMN resolved_at TEXT DEFAULT ''")
-    if "attachment" not in existing_cols:
-      db.execute("ALTER TABLE tickets ADD COLUMN attachment TEXT DEFAULT ''")
+    for col, col_def in ticket_cols.items():
+      if col not in existing_t:
+        db.execute(f"ALTER TABLE tickets ADD COLUMN {col} {col_def}")
+
+    existing_m = [
+        r["name"]
+        for r in db.execute("PRAGMA table_info(ticket_messages)").fetchall()
+    ]
+    if "sender_email" not in existing_m:
+      db.execute(
+          "ALTER TABLE ticket_messages ADD COLUMN sender_email TEXT DEFAULT ''"
+      )
+    if "proof_file" not in existing_m:
+      db.execute(
+          "ALTER TABLE ticket_messages ADD COLUMN proof_file TEXT DEFAULT ''"
+      )
+
+    for tbl, cols in [
+        ("ops_checks", ["checked_by_name", "checked_by_email"]),
+        ("pm_records", ["recorded_by_name", "recorded_by_email"]),
+        ("vendor_issues", ["logged_by_name", "logged_by_email"]),
+    ]:
+      ex = [r["name"] for r in db.execute(f"PRAGMA table_info({tbl})").fetchall()]
+      for c in cols:
+        if c not in ex:
+          db.execute(f"ALTER TABLE {tbl} ADD COLUMN {c} TEXT DEFAULT ''")
+
+    has_super = db.execute(
+        "SELECT id FROM users WHERE role = 'super_admin' LIMIT 1"
+    ).fetchone()
+    if not has_super:
+      now = datetime.now().strftime("%Y-%m-%d %H:%M")
+      db.execute(
+          """
+              INSERT OR IGNORE INTO users (
+                  full_name, email, password_hash, location, department, role, is_active, created_at
+              ) VALUES (?, ?, ?, 'Jos - Vom', 'IT Department', 'super_admin', 1, ?)
+          """,
+          (
+              BOOTSTRAP_ADMIN_NAME,
+              BOOTSTRAP_ADMIN_EMAIL,
+              generate_password_hash(BOOTSTRAP_ADMIN_PASS),
+              now,
+          ),
+      )
+
     db.commit()
 
 
-def admin_required(f):
+def current_user():
+  uid = session.get("user_id")
+  if not uid:
+    return None
+  db = get_db()
+  user = db.execute(
+      "SELECT * FROM users WHERE id = ? AND is_active = 1", (uid,)
+  ).fetchone()
+  return dict(user) if user else None
+
+
+def login_required(f):
 
   @wraps(f)
   def decorated_function(*args, **kwargs):
-    if not session.get("is_admin"):
-      flash("Please log in to access the IDL IT Command Center.", "warning")
+    if not current_user():
+      flash("Please sign in to access the IDL IT Helpdesk.", "warning")
       return redirect(url_for("login"))
+    return f(*args, **kwargs)
+
+  return decorated_function
+
+
+def it_staff_required(f):
+
+  @wraps(f)
+  def decorated_function(*args, **kwargs):
+    u = current_user()
+    if not u or u["role"] not in ("it_staff", "super_admin"):
+      flash("Access restricted to authorized IT Support personnel.", "danger")
+      return redirect(url_for("login"))
+    return f(*args, **kwargs)
+
+  return decorated_function
+
+
+def super_admin_required(f):
+
+  @wraps(f)
+  def decorated_function(*args, **kwargs):
+    u = current_user()
+    if not u or u["role"] != "super_admin":
+      flash("Access restricted to Super Admin privileges.", "danger")
+      return redirect(url_for("admin"))
     return f(*args, **kwargs)
 
   return decorated_function
@@ -255,60 +582,245 @@ def admin_required(f):
 
 @app.errorhandler(413)
 def file_too_large(e):
-  flash("Screenshot/photo is too large. Maximum allowed size is 5 MB.", "danger")
+  flash("File upload is too large. Maximum allowed size is 5 MB.", "danger")
+  return redirect(request.referrer or url_for("index"))
+
+
+# --- UNIFIED AUTHENTICATION ---
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+  if request.method == "POST":
+    email = request.form["email"].strip().lower()
+    password = request.form["password"]
+
+    db = get_db()
+    user = db.execute(
+        "SELECT * FROM users WHERE email = ? AND is_active = 1", (email,)
+    ).fetchone()
+
+    if user and check_password_hash(user["password_hash"], password):
+      session.clear()
+      session["user_id"] = user["id"]
+      session["is_admin"] = user["role"] in ("it_staff", "super_admin")
+      session["admin_role"] = user["role"]
+      session["admin_name"] = user["full_name"]
+      session["admin_email"] = user["email"]
+
+      if user["role"] in ("it_staff", "super_admin"):
+        return redirect(url_for("admin"))
+      return redirect(url_for("index"))
+
+    flash("Invalid email address or password, or account inactive.", "danger")
+
+  return render_template(
+      "login.html",
+      locations=IDL_LOCATIONS,
+      departments=IDL_DEPARTMENTS,
+      enforce_idl_domain=ENFORCE_IDL_DOMAIN,
+  )
+
+
+@app.route("/register", methods=["POST"])
+def register_staff():
+  full_name = request.form["full_name"].strip()
+  email = request.form["email"].strip().lower()
+  password = request.form["password"]
+  location = request.form["location"].strip()
+  department = request.form["department"].strip()
+
+  if ENFORCE_IDL_DOMAIN and not email.endswith("@idlgroup.com.ng"):
+    flash(
+        "Registration is restricted to official @idlgroup.com.ng email"
+        " addresses.",
+        "danger",
+    )
+    return redirect(url_for("login"))
+
+  if len(password) < 6:
+    flash("Please choose a password with at least 6 characters.", "danger")
+    return redirect(url_for("login"))
+
+  if location not in IDL_LOCATIONS or department not in IDL_DEPARTMENTS:
+    flash("Please select a valid Branch Location and Department.", "danger")
+    return redirect(url_for("login"))
+
+  db = get_db()
+  if db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+    flash(
+        "An account with this email already exists. Please sign in.",
+        "warning",
+    )
+    return redirect(url_for("login"))
+
+  now = datetime.now().strftime("%Y-%m-%d %H:%M")
+  cur = db.execute(
+      """
+          INSERT INTO users (full_name, email, password_hash, location, department, role, is_active, created_at)
+          VALUES (?, ?, ?, ?, ?, 'staff', 1, ?)
+      """,
+      (
+          full_name,
+          email,
+          generate_password_hash(password),
+          location,
+          department,
+          now,
+      ),
+  )
+  db.commit()
+
+  session.clear()
+  session["user_id"] = cur.lastrowid
+  session["is_admin"] = False
+  flash(
+      f"Account created! Welcome to the IDL IT Helpdesk, {full_name}.",
+      "success",
+  )
   return redirect(url_for("index"))
 
 
-# --- STAFF ROUTES ---
+@app.route("/logout")
+def logout():
+  session.clear()
+  flash("Signed out successfully.", "info")
+  return redirect(url_for("login"))
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+  if request.method == "POST":
+    email = request.form["email"].strip().lower()
+    db = get_db()
+    user = db.execute(
+        "SELECT * FROM users WHERE email = ? AND is_active = 1", (email,)
+    ).fetchone()
+
+    if user:
+      token = secrets.token_urlsafe(24)
+      expiry = (datetime.now() + timedelta(minutes=15)).strftime(
+          "%Y-%m-%d %H:%M"
+      )
+      session["pw_reset"] = {
+          "email": email,
+          "token": token,
+          "expires_at": expiry,
+      }
+      reset_url = url_for("reset_password", token=token, _external=True)
+
+      if MAIL_ENABLED and SMTP_USER and SMTP_PASSWORD:
+        send_email_async(
+            email,
+            "IDL IT Helpdesk — Password Reset Link",
+            f"Hi {user['full_name']},\n\nClick the link below within 15 minutes"
+            f" to reset your IDL IT Helpdesk password:\n{reset_url}\n\nIf you"
+            " did not request this, ignore this email.",
+        )
+        flash(
+            f"Password reset link sent to {email}. Check your inbox (valid"
+            " for 15 minutes).",
+            "success",
+        )
+      else:
+        flash(
+            f"Email sending is off in local mode. Reset link: {reset_url}",
+            "info",
+        )
+    else:
+      flash(
+          "If that email is registered and active, a reset link has been"
+          " issued.",
+          "info",
+      )
+    return redirect(url_for("login"))
+
+  return render_template("forgot_password.html")
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+  reset_data = session.get("pw_reset")
+  if not reset_data or reset_data.get("token") != token:
+    flash("Invalid or expired password reset link.", "danger")
+    return redirect(url_for("login"))
+
+  exp_dt = parse_dt(reset_data.get("expires_at"))
+  if not exp_dt or datetime.now() > exp_dt:
+    session.pop("pw_reset", None)
+    flash(
+        "This password reset link has expired. Please request a new one.",
+        "warning",
+    )
+    return redirect(url_for("forgot_password"))
+
+  if request.method == "POST":
+    new_pass = request.form["new_password"]
+    if len(new_pass) < 6:
+      flash("Password must be at least 6 characters.", "danger")
+      return redirect(url_for("reset_password", token=token))
+
+    db = get_db()
+    db.execute(
+        "UPDATE users SET password_hash = ? WHERE email = ?",
+        (generate_password_hash(new_pass), reset_data["email"]),
+    )
+    db.commit()
+    session.pop("pw_reset", None)
+    flash(
+        "Password updated! You can now sign in with your new password.",
+        "success",
+    )
+    return redirect(url_for("login"))
+
+  return render_template("reset_password.html", email=reset_data["email"])
+
+
+# --- STAFF PORTAL ROUTES ---
 
 
 @app.route("/", methods=["GET", "POST"])
+@login_required
 def index():
+  user = current_user()
+
   if request.method == "POST":
-    staff_name = request.form["staff_name"].strip()
-    staff_email = request.form["staff_email"].strip().lower()
-    location = request.form["location"].strip()
-    department = request.form["department"].strip()
+    staff_name = user["full_name"]
+    staff_email = user["email"]
+    location = request.form.get("location", user["location"]).strip()
+    department = request.form.get("department", user["department"]).strip()
     asset_tag = request.form.get("asset_tag", "").strip().upper()
     category = request.form["category"]
     priority = request.form["priority"]
     description = request.form["description"].strip()
-    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    now_dt = datetime.now()
+    now = now_dt.strftime("%Y-%m-%d %H:%M")
+    after_hours_flag = 0 if is_within_working_hours(now_dt) else 1
+    client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
 
     if location not in IDL_LOCATIONS or department not in IDL_DEPARTMENTS:
+      flash("Please select a valid Location and Department.", "danger")
+      return redirect(url_for("index"))
+
+    attachment_filename, saved_filepath = save_uploaded_file(
+        request.files.get("screenshot")
+    )
+    if attachment_filename is None:
       flash(
-          "Please select a valid Location and Department from the dropdown list.",
+          "Unsupported file format. Please upload PNG, JPG, JPEG, GIF, WEBP,"
+          " or PDF.",
           "danger",
       )
       return redirect(url_for("index"))
-
-    attachment_filename = ""
-    saved_filepath = None
-    file = request.files.get("screenshot")
-    if file and file.filename != "":
-      if allowed_file(file.filename):
-        clean_name = secure_filename(file.filename)
-        timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
-        attachment_filename = f"{timestamp}_{clean_name}"
-        saved_filepath = os.path.join(
-            app.config["UPLOAD_FOLDER"], attachment_filename
-        )
-        file.save(saved_filepath)
-      else:
-        flash(
-            "Unsupported image format. Please upload PNG, JPG, JPEG, GIF, or"
-            " WEBP.",
-            "danger",
-        )
-        return redirect(url_for("index"))
 
     db = get_db()
     cursor = db.execute(
         """
             INSERT INTO tickets (
                 staff_name, staff_email, location, department, asset_tag,
-                category, priority, description, attachment, status, created_at, updated_at, resolved_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '')
+                category, priority, description, attachment, status,
+                created_at, updated_at, resolved_at, logged_after_hours, submitted_ip
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
         """,
         (
             staff_name,
@@ -322,6 +834,8 @@ def index():
             attachment_filename,
             now,
             now,
+            after_hours_flag,
+            client_ip,
         ),
     )
 
@@ -333,188 +847,73 @@ def index():
     )
     db.commit()
 
-    # Check if this Device Serial Number has prior tickets (Recurring Device Detection)
-    prior_tickets = []
-    if asset_tag:
-      prior_tickets = db.execute(
-          "SELECT ticket_code, category, status, created_at FROM tickets WHERE"
-          " asset_tag = ? AND id != ? ORDER BY id DESC",
-          (asset_tag, row_id),
-      ).fetchall()
-
-    is_recurring_device = len(prior_tickets) > 0
-    recurring_count = len(prior_tickets) + 1
-    prior_codes_str = ", ".join([p["ticket_code"] for p in prior_tickets])
-
-    base_subject = f"[{ticket_code}] IDL IT Support — {category}"
-    recurring_tag = (
-        f" [RECURRING DEVICE #{recurring_count}]" if is_recurring_device else ""
-    )
-
-    # 1. Notify IT Support Inbox
+    sla_rule = get_sla_rule(category)
     admin_url = url_for("admin", _external=True)
-    logo_url = url_for("static", filename="logo.png", _external=True)
-    it_subject = f"{base_subject} ({priority} • {location}){recurring_tag}"
+    it_subject = (
+        f"[{ticket_code}] IDL IT Support — {category} ({priority} • {location})"
+    )
     it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
 
-    recurring_text_notice = (
-        f"\n*** RECURRING DEVICE ALERT: Serial {asset_tag} has"
-        f" {recurring_count} total tickets (Previous: {prior_codes_str}) ***\n"
-        if is_recurring_device
-        else ""
-    )
-
     it_text_body = (
-        "New IT Support Ticket Logged at Integrated Dairies Limited (IDL)\n"
-        "================================================================\n"
-        f"{recurring_text_notice}"
-        f"Ticket ID:     {ticket_code}\n"
-        f"Priority:      {priority}\n"
-        f"Category:      {category}\n"
-        f"Location:      {location}\n"
-        f"Staff:         {staff_name} ({department})\n"
-        f"Email:         {staff_email}\n"
-        f"Serial Number: {asset_tag or 'Not provided'}\n"
-        f"Screenshot:    {'Attached to this email' if attachment_filename else 'None'}\n\n"
-        "ISSUE DESCRIPTION:\n"
-        f"{description}\n\n"
-        f"Manage Ticket in Command Center: {admin_url}\n"
+        f"New IT Support Ticket: {ticket_code}\n"
+        f"SLA Target: Ack in {sla_rule['ack_mins']} working mins | Resolve in"
+        f" {sla_rule['res_hours']} working hrs\n"
+        f"Staff: {staff_name} ({staff_email}) | {department} | {location}\n"
+        f"Category: {category} | Priority: {priority}\n"
+        f"Asset/Serial: {asset_tag or 'Not provided'}\n\n"
+        f"Description:\n{description}\n\n"
+        f"Command Center: {admin_url}\n"
     )
-
-    priority_color = (
-        "#E02674"
-        if priority == "High"
-        else ("#EB7B00" if priority == "Medium" else "#68266C")
-    )
-    safe_desc = html.escape(description).replace("\n", "<br>")
-
-    recurring_html_banner = ""
-    if is_recurring_device:
-      recurring_html_banner = f"""
-            <div style="background-color: #fde8ef; border: 1px solid #E02674; border-left: 5px solid #E02674; color: #7a0e34; padding: 12px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 13px;">
-                <strong>RECURRING DEVICE ALERT (Issue #{recurring_count}):</strong><br>
-                Device Serial <strong>{html.escape(asset_tag)}</strong> has previously been reported under ticket(s): <strong>{html.escape(prior_codes_str)}</strong>.
-            </div>
-            """
-
-    it_html_body = f"""
-        <div style="font-family: Arial, sans-serif; max-width: 620px; margin: 0 auto; border: 1px solid #d9eef2; border-radius: 10px; overflow: hidden;">
-            <div style="background-color: #398897; color: #ffffff; padding: 16px 20px; border-bottom: 4px solid #56AF00;">
-                <table style="width: 100%; border-collapse: collapse;">
-                    <tr>
-                        <td style="width: 54px; vertical-align: middle;">
-                            <img src="{logo_url}" alt="IDL" style="height: 40px; width: auto; background: #ffffff; padding: 4px 6px; border-radius: 6px; display: block;">
-                        </td>
-                        <td style="vertical-align: middle;">
-                            <h2 style="margin: 0; font-size: 18px; color: #ffffff;">New IT Ticket: {html.escape(ticket_code)}</h2>
-                            <p style="margin: 3px 0 0; font-size: 13px; color: #e9fcff;">Integrated Dairies Limited (IDL) — IT Support Portal</p>
-                        </td>
-                    </tr>
-                </table>
-            </div>
-            <div style="padding: 20px; background-color: #ffffff; color: #1f2d3d;">
-                {recurring_html_banner}
-                <table style="width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px;">
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d; width: 130px;"><strong>Ticket ID:</strong></td>
-                        <td style="padding: 6px 0;"><strong>{html.escape(ticket_code)}</strong></td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Priority:</strong></td>
-                        <td style="padding: 6px 0;"><span style="background-color: {priority_color}; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: bold;">{html.escape(priority)}</span></td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Category:</strong></td>
-                        <td style="padding: 6px 0;">{html.escape(category)}</td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Location:</strong></td>
-                        <td style="padding: 6px 0;">{html.escape(location)}</td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Staff & Dept:</strong></td>
-                        <td style="padding: 6px 0;">{html.escape(staff_name)} ({html.escape(department)})</td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Staff Email:</strong></td>
-                        <td style="padding: 6px 0;"><a href="mailto:{html.escape(staff_email)}">{html.escape(staff_email)}</a></td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 6px 0; color: #6c757d;"><strong>Serial Number:</strong></td>
-                        <td style="padding: 6px 0;">{html.escape(asset_tag) if asset_tag else 'Not provided'}</td>
-                    </tr>
-                </table>
-
-                <div style="background-color: #E9FCFF; padding: 14px; border-radius: 8px; border-left: 4px solid #398897; margin-bottom: 18px;">
-                    <div style="font-size: 12px; font-weight: bold; color: #398897; margin-bottom: 6px;">ISSUE DESCRIPTION</div>
-                    <div style="font-size: 14px; line-height: 1.5;">{safe_desc}</div>
-                </div>
-
-                <a href="{admin_url}" style="display: inline-block; background-color: #398897; color: #ffffff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: bold; font-size: 14px;">
-                    Open in IT Command Center
-                </a>
-            </div>
-        </div>
-        """
     send_email_async(
         IT_ALERT_EMAIL,
         it_subject,
         it_text_body,
-        html_body=it_html_body,
         attachment_path=saved_filepath,
         reply_to=staff_email,
         message_id=it_thread_id,
     )
 
-    # 2. Send Confirmation Receipt to Staff Member
-    track_url = url_for("track", _external=True)
-    staff_thread_id = f"<{ticket_code.lower()}-staff@idlgroup.com.ng>"
-    staff_text_body = (
-        f"Hi {staff_name},\n\n"
-        "Thanks for reaching out! Your IT support request has been logged and"
-        " our team is on it.\n\n"
-        f"Ticket Reference ID: {ticket_code}\n"
-        f"Category: {category}\n"
-        f"Priority: {priority}\n"
-        f"Description: {description}\n\n"
-        f"View live progress or post follow-up updates on the portal:\n{track_url}\n"
-        f"(Use Ticket ID {ticket_code} and {staff_email})\n\n"
-        "You can also reply directly to this email thread if you need to share"
-        " extra details with IT.\n\n"
-        "Warm regards,\n"
-        "IT Support Team\n"
-        "Integrated Dairies Limited (IDL)"
-    )
-    send_email_async(
-        staff_email,
-        base_subject,
-        staff_text_body,
-        reply_to=IT_ALERT_EMAIL,
-        message_id=staff_thread_id,
-    )
-
     session["submitted_ticket"] = {
         "code": ticket_code,
         "email": staff_email,
+        "after_hours": after_hours_flag,
     }
     return redirect(url_for("index"))
 
   submitted = session.pop("submitted_ticket", None)
+  db = get_db()
+  my_tickets = db.execute(
+      "SELECT ticket_code, category, status, created_at, handled_by_name FROM"
+      " tickets WHERE staff_email = ? ORDER BY id DESC LIMIT 5",
+      (user["email"],),
+  ).fetchall()
+
   return render_template(
       "index.html",
       submitted_code=submitted["code"] if submitted else None,
-      staff_email=submitted["email"] if submitted else None,
+      staff_email=submitted["email"] if submitted else user["email"],
+      submitted_after_hours=submitted["after_hours"] if submitted else 0,
+      staff_user={
+          "name": user["full_name"],
+          "email": user["email"],
+          "location": user["location"],
+          "department": user["department"],
+          "role": user["role"],
+      },
+      my_tickets=my_tickets,
       locations=IDL_LOCATIONS,
       departments=IDL_DEPARTMENTS,
+      categories=IDL_CATEGORIES,
   )
 
 
 @app.route("/track", methods=["GET", "POST"])
+@login_required
 def track():
+  user = current_user()
   if request.method == "POST":
     ticket_code = request.form["ticket_code"].strip().upper()
-    staff_email = request.form["staff_email"].strip().lower()
-    session["track_lookup"] = {"code": ticket_code, "email": staff_email}
+    session["track_lookup"] = {"code": ticket_code, "email": user["email"]}
     return redirect(url_for("track"))
 
   ticket = None
@@ -525,10 +924,16 @@ def track():
   if lookup:
     searched = True
     db = get_db()
-    ticket = db.execute(
-        "SELECT * FROM tickets WHERE ticket_code = ? AND staff_email = ?",
-        (lookup["code"], lookup["email"]),
-    ).fetchone()
+    if user["role"] in ("it_staff", "super_admin"):
+      ticket = db.execute(
+          "SELECT * FROM tickets WHERE ticket_code = ?", (lookup["code"],)
+      ).fetchone()
+    else:
+      ticket = db.execute(
+          "SELECT * FROM tickets WHERE ticket_code = ? AND staff_email = ?",
+          (lookup["code"], user["email"]),
+      ).fetchone()
+
     if ticket:
       messages = db.execute(
           "SELECT * FROM ticket_messages WHERE ticket_id = ? ORDER BY id ASC",
@@ -536,97 +941,140 @@ def track():
       ).fetchall()
 
   return render_template(
-      "track.html", ticket=ticket, messages=messages, searched=searched
+      "track.html",
+      ticket=ticket,
+      messages=messages,
+      searched=searched,
+      staff_user={"name": user["full_name"], "email": user["email"]},
   )
 
 
 @app.route("/track/reply", methods=["POST"])
+@login_required
 def track_reply():
+  user = current_user()
   ticket_code = request.form["ticket_code"].strip().upper()
-  staff_email = request.form["staff_email"].strip().lower()
   followup_note = request.form["followup_note"].strip()
 
   db = get_db()
   ticket = db.execute(
       "SELECT * FROM tickets WHERE ticket_code = ? AND staff_email = ?",
-      (ticket_code, staff_email),
+      (ticket_code, user["email"]),
   ).fetchone()
 
   if ticket and followup_note and ticket["status"] != "Resolved":
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     db.execute(
         """
-            INSERT INTO ticket_messages (ticket_id, sender_role, sender_name, message, status_change, created_at)
-            VALUES (?, 'Staff', ?, ?, '', ?)
+            INSERT INTO ticket_messages (ticket_id, sender_role, sender_name, sender_email, message, status_change, created_at)
+            VALUES (?, 'Staff', ?, ?, ?, '', ?)
         """,
-        (ticket["id"], ticket["staff_name"], followup_note, now),
+        (ticket["id"], user["full_name"], user["email"], followup_note, now),
     )
     db.execute(
         "UPDATE tickets SET updated_at = ? WHERE id = ?", (now, ticket["id"])
     )
     db.commit()
-
-    admin_url = url_for("admin", _external=True)
-    it_subject = (
-        f"Re: [{ticket_code}] IDL IT Support — {ticket['category']}"
-        f" ({ticket['priority']} • {ticket['location']})"
-    )
-    it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
-    it_body = (
-        f"Staff Follow-Up Added on Ticket {ticket_code}\n"
-        "============================================\n"
-        f"From: {ticket['staff_name']} ({staff_email})\n"
-        f"Current Status: {ticket['status']}\n\n"
-        f"Follow-Up Message:\n{followup_note}\n\n"
-        f"Open in Command Center: {admin_url}\n"
-    )
-    send_email_async(
-        IT_ALERT_EMAIL,
-        it_subject,
-        it_body,
-        reply_to=staff_email,
-        in_reply_to=it_thread_id,
-    )
-
     flash("Your follow-up note has been added to the ticket thread.", "success")
-    session["track_lookup"] = {"code": ticket_code, "email": staff_email}
+    session["track_lookup"] = {"code": ticket_code, "email": user["email"]}
     return redirect(url_for("track"))
 
-  flash("Could not submit follow-up note. Please verify your details.", "danger")
+  flash("Could not submit follow-up note.", "danger")
   return redirect(url_for("track"))
 
 
-# --- IT ADMIN ROUTES ---
+def evaluate_ticket_sla(row, now_dt):
+  """Evaluates ticket SLAs strictly inside Mon-Fri 07:30-16:00 working hours, deducting verified Approval/Parts hold time."""
+  t = dict(row)
+  rule = get_sla_rule(t["category"])
+  t["sla_rule"] = rule
+
+  created_dt = parse_dt(t["created_at"])
+  ack_dt = parse_dt(t.get("acknowledged_at"))
+  res_dt = parse_dt(t.get("resolved_at"))
+
+  end_ref_dt = res_dt if (t["status"] == "Resolved" and res_dt) else now_dt
+  gross_working_mins = (
+      business_minutes_between(created_dt, end_ref_dt) if created_dt else 0.0
+  )
+
+  # Calculate banked hold minutes + any currently active hold minutes
+  hold_mins = float(t.get("total_hold_mins") or 0.0)
+  hold_start_dt = parse_dt(t.get("hold_started_at"))
+  if t["status"] == "Pending Approval / Parts" and hold_start_dt:
+    hold_mins += business_minutes_between(hold_start_dt, now_dt)
+
+  net_working_mins = max(gross_working_mins - hold_mins, 0.0)
+  t["gross_hours"] = round(gross_working_mins / 60.0, 2)
+  t["hold_hours"] = round(hold_mins / 60.0, 2)
+  t["hours_open"] = round(net_working_mins / 60.0, 2)
+
+  # 1. Working-Hours Acknowledgement SLA
+  if ack_dt and created_dt:
+    ack_mins_taken = round(business_minutes_between(created_dt, ack_dt), 1)
+    t["ack_mins_taken"] = ack_mins_taken
+    t["ack_sla_met"] = ack_mins_taken <= rule["ack_mins"]
+    t["ack_status"] = "Met" if t["ack_sla_met"] else "Breached"
+  else:
+    t["ack_mins_taken"] = None
+    t["ack_sla_met"] = None
+    t["ack_status"] = (
+        "Overdue Ack"
+        if (
+            t["status"] != "Resolved"
+            and gross_working_mins > rule["ack_mins"]
+        )
+        else "Pending Ack"
+    )
+
+  # 2. Net Working-Hours Resolution SLA (excluding verified Approval/Parts hold time)
+  if t["status"] == "Resolved" and res_dt and created_dt:
+    res_hours_taken = round(net_working_mins / 60.0, 2)
+    t["res_hours_taken"] = res_hours_taken
+    t["res_sla_met"] = res_hours_taken <= rule["res_hours"]
+    t["res_status"] = "Met" if t["res_sla_met"] else "Breached"
+    t["is_overdue"] = False
+  else:
+    t["res_hours_taken"] = None
+    t["res_sla_met"] = None
+    t["is_overdue"] = (
+        t["status"] not in ("Resolved", "Pending Approval / Parts")
+        and t["hours_open"] > rule["res_hours"]
+    )
+    if t["status"] == "Pending Approval / Parts":
+      t["res_status"] = "Paused (Approval/Parts)"
+    elif t["is_overdue"]:
+      t["res_status"] = "Overdue"
+    else:
+      t["res_status"] = "Within SLA"
+
+  # 3. Documentation SLA (within 1 business day = 8.5 working hours of resolution)
+  updated_dt = parse_dt(t.get("updated_at"))
+  if t["status"] == "Resolved" and res_dt and updated_dt:
+    doc_delay_hrs = business_minutes_between(res_dt, updated_dt) / 60.0
+    t["doc_sla_met"] = doc_delay_hrs <= BUSINESS_DAY_HOURS and bool(
+        (t.get("resolution_notes") or "").strip()
+    )
+  else:
+    t["doc_sla_met"] = None
+
+  return t
 
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-  if request.method == "POST":
-    username = request.form["username"].strip()
-    password = request.form["password"]
-    if username == ADMIN_USERNAME and check_password_hash(
-        ADMIN_PASSWORD_HASH, password
-    ):
-      session["is_admin"] = True
-      return redirect(url_for("admin"))
-    flash("Invalid IT Admin credentials.", "danger")
-  return render_template("login.html")
-
-
-@app.route("/logout")
-def logout():
-  session.pop("is_admin", None)
-  flash("Logged out successfully.", "info")
-  return redirect(url_for("login"))
+# --- UNIFIED IT COMMAND CENTER ---
 
 
 @app.route("/admin")
-@admin_required
+@it_staff_required
 def admin():
+  user = current_user()
+  is_super_admin = user["role"] == "super_admin"
+
   status_filter = request.args.get("status", "Active")
   location_filter = request.args.get("location", "All")
   department_filter = request.args.get("department", "All")
   category_filter = request.args.get("category", "All")
+  handler_filter = request.args.get("handler", "All")
 
   db = get_db()
   query = "SELECT * FROM tickets WHERE 1=1"
@@ -634,6 +1082,10 @@ def admin():
 
   if status_filter == "Active":
     query += " AND status != 'Resolved'"
+  elif status_filter == "Escalated":
+    query += " AND escalated_to != '' AND status != 'Resolved'"
+  elif status_filter == "Overdue":
+    query += " AND status NOT IN ('Resolved', 'Pending Approval / Parts')"
   elif status_filter != "All":
     query += " AND status = ?"
     params.append(status_filter)
@@ -650,26 +1102,27 @@ def admin():
     query += " AND category = ?"
     params.append(category_filter)
 
+  if handler_filter != "All":
+    query += " AND (handled_by_email = ? OR acknowledged_by_email = ?)"
+    params.extend([handler_filter, handler_filter])
+
   query += " ORDER BY id DESC"
   raw_tickets = db.execute(query, params).fetchall()
 
   now_dt = datetime.now()
   tickets = []
   for row in raw_tickets:
-    t = dict(row)
-    try:
-      created_dt = datetime.strptime(t["created_at"], "%Y-%m-%d %H:%M")
-      hours_open = round((now_dt - created_dt).total_seconds() / 3600, 1)
-    except ValueError:
-      hours_open = 0
-    t["hours_open"] = hours_open
-    t["is_overdue"] = t["status"] != "Resolved" and hours_open >= 24
+    t = evaluate_ticket_sla(row, now_dt)
+    if status_filter == "Overdue" and not t["is_overdue"]:
+      continue
     t["messages"] = []
+    t["holds"] = []
     tickets.append(t)
 
   if tickets:
     ticket_ids = [t["id"] for t in tickets]
     placeholders = ",".join("?" for _ in ticket_ids)
+
     msg_rows = db.execute(
         f"SELECT * FROM ticket_messages WHERE ticket_id IN ({placeholders})"
         " ORDER BY id ASC",
@@ -678,8 +1131,124 @@ def admin():
     msgs_by_ticket = {}
     for m in msg_rows:
       msgs_by_ticket.setdefault(m["ticket_id"], []).append(dict(m))
+
+    hold_rows = db.execute(
+        f"SELECT * FROM ticket_holds WHERE ticket_id IN ({placeholders})"
+        " ORDER BY id ASC",
+        ticket_ids,
+    ).fetchall()
+    holds_by_ticket = {}
+    for h in hold_rows:
+      holds_by_ticket.setdefault(h["ticket_id"], []).append(dict(h))
+
     for t in tickets:
       t["messages"] = msgs_by_ticket.get(t["id"], [])
+      t["holds"] = holds_by_ticket.get(t["id"], [])
+
+  all_raw = db.execute("SELECT * FROM tickets").fetchall()
+  all_evaluated = [evaluate_ticket_sla(r, now_dt) for r in all_raw]
+
+  total_count = len(all_evaluated)
+  open_count = sum(1 for t in all_evaluated if t["status"] == "Open")
+  in_progress_count = sum(
+      1 for t in all_evaluated if t["status"] == "In Progress"
+  )
+  on_hold_count = sum(
+      1 for t in all_evaluated if t["status"] == "Pending Approval / Parts"
+  )
+  resolved_count = sum(1 for t in all_evaluated if t["status"] == "Resolved")
+  overdue_count = sum(1 for t in all_evaluated if t["is_overdue"])
+  escalated_active_count = sum(
+      1
+      for t in all_evaluated
+      if t["status"] != "Resolved" and t.get("escalated_to")
+  )
+
+  acked_tickets = [t for t in all_evaluated if t["ack_sla_met"] is not None]
+  ack_compliance_pct = (
+      round(
+          sum(1 for t in acked_tickets if t["ack_sla_met"])
+          / len(acked_tickets)
+          * 100,
+          1,
+      )
+      if acked_tickets
+      else 100.0
+  )
+
+  routine_resolved = [
+      t
+      for t in all_evaluated
+      if t["status"] == "Resolved"
+      and t.get("is_routine", 1) == 1
+      and t["res_sla_met"] is not None
+  ]
+  res_compliance_pct = (
+      round(
+          sum(1 for t in routine_resolved if t["res_sla_met"])
+          / len(routine_resolved)
+          * 100,
+          1,
+      )
+      if routine_resolved
+      else 100.0
+  )
+
+  resolved_all = [t for t in all_evaluated if t["status"] == "Resolved"]
+  doc_compliance_pct = (
+      round(
+          sum(1 for t in resolved_all if t.get("doc_sla_met"))
+          / len(resolved_all)
+          * 100,
+          1,
+      )
+      if resolved_all
+      else 100.0
+  )
+
+  net_web_acked = [
+      t
+      for t in acked_tickets
+      if t["category"]
+      in ("Network & Connectivity", "Website & Digital Platforms (IDL / FarmFresh)")
+  ]
+  net_web_pct = (
+      round(
+          sum(1 for t in net_web_acked if t["ack_sla_met"])
+          / len(net_web_acked)
+          * 100,
+          1,
+      )
+      if net_web_acked
+      else 100.0
+  )
+
+  odoo_acked = [
+      t for t in acked_tickets if t["category"] == "Odoo & Business Applications"
+  ]
+  odoo_pct = (
+      round(
+          sum(1 for t in odoo_acked if t["ack_sla_met"]) / len(odoo_acked) * 100,
+          1,
+      )
+      if odoo_acked
+      else 100.0
+  )
+
+  resolution_minutes = [
+      t["res_hours_taken"] * 60
+      for t in resolved_all
+      if t["res_hours_taken"] is not None
+  ]
+  if resolution_minutes:
+    avg_mins = sum(resolution_minutes) / len(resolution_minutes)
+    avg_resolution_str = (
+        f"{int(round(avg_mins))} working mins"
+        if avg_mins < 60
+        else f"{round(avg_mins / 60, 1)} working hrs"
+    )
+  else:
+    avg_resolution_str = "N/A"
 
   db_locations = [
       row["location"]
@@ -697,46 +1266,13 @@ def admin():
   ]
   departments = list(dict.fromkeys(IDL_DEPARTMENTS + db_departments))
 
-  categories = [
+  db_categories = [
       row["category"]
       for row in db.execute(
           "SELECT DISTINCT category FROM tickets ORDER BY category"
       ).fetchall()
   ]
-
-  total_count = db.execute("SELECT COUNT(*) FROM tickets").fetchone()[0]
-  open_count = db.execute(
-      "SELECT COUNT(*) FROM tickets WHERE status = 'Open'"
-  ).fetchone()[0]
-  in_progress_count = db.execute(
-      "SELECT COUNT(*) FROM tickets WHERE status = 'In Progress'"
-  ).fetchone()[0]
-  resolved_count = db.execute(
-      "SELECT COUNT(*) FROM tickets WHERE status = 'Resolved'"
-  ).fetchone()[0]
-
-  resolved_rows = db.execute(
-      "SELECT created_at, resolved_at FROM tickets WHERE status = 'Resolved'"
-      " AND resolved_at != ''"
-  ).fetchall()
-  resolution_minutes = []
-  for r in resolved_rows:
-    try:
-      c_dt = datetime.strptime(r["created_at"], "%Y-%m-%d %H:%M")
-      r_dt = datetime.strptime(r["resolved_at"], "%Y-%m-%d %H:%M")
-      diff_mins = max((r_dt - c_dt).total_seconds() / 60, 1)
-      resolution_minutes.append(diff_mins)
-    except ValueError:
-      continue
-
-  if resolution_minutes:
-    avg_mins = sum(resolution_minutes) / len(resolution_minutes)
-    if avg_mins < 60:
-      avg_resolution_str = f"{int(round(avg_mins))} mins"
-    else:
-      avg_resolution_str = f"{round(avg_mins / 60, 1)} hrs"
-  else:
-    avg_resolution_str = "N/A"
+  categories = list(dict.fromkeys(IDL_CATEGORIES + db_categories))
 
   location_stats = db.execute("""
         SELECT location,
@@ -754,25 +1290,67 @@ def admin():
         ORDER BY total DESC
     """).fetchall()
 
-  if category_stats:
-    top_issue_name = category_stats[0]["category"]
-    top_issue_count = f"{category_stats[0]['total']} tickets"
-  else:
-    top_issue_name = "None yet"
-    top_issue_count = "0 tickets"
+  ops_checks = db.execute(
+      "SELECT * FROM ops_checks ORDER BY id DESC LIMIT 20"
+  ).fetchall()
+  pm_records = db.execute(
+      "SELECT * FROM pm_records ORDER BY id DESC LIMIT 12"
+  ).fetchall()
+
+  raw_vendors = db.execute(
+      "SELECT * FROM vendor_issues ORDER BY CASE WHEN status = 'Open' THEN 0"
+      " ELSE 1 END, id DESC"
+  ).fetchall()
+  vendor_issues = []
+  vendor_followup_due_count = 0
+  for v in raw_vendors:
+    vd = dict(v)
+    last_fu = parse_dt(vd["last_followup_at"])
+    target_dt = parse_dt(vd["target_date"])
+    vd["needs_followup"] = (
+        vd["status"] == "Open"
+        and last_fu is not None
+        and business_minutes_between(last_fu, now_dt)
+        >= 2 * BUSINESS_DAY_HOURS * 60
+    )
+    vd["is_missed_deadline"] = (
+        vd["status"] == "Open"
+        and target_dt is not None
+        and now_dt.date() > target_dt.date()
+    )
+    if vd["needs_followup"] or vd["is_missed_deadline"]:
+      vendor_followup_due_count += 1
+    vendor_issues.append(vd)
+
+  total_pm_sched = sum(r["scheduled_count"] for r in pm_records)
+  total_pm_comp = sum(r["completed_count"] for r in pm_records)
+  pm_completion_pct = (
+      round((total_pm_comp / total_pm_sched) * 100, 1)
+      if total_pm_sched > 0
+      else 100.0
+  )
 
   stats = {
       "total": total_count,
-      "active": open_count + in_progress_count,
+      "active": open_count + in_progress_count + on_hold_count,
       "open": open_count,
       "in_progress": in_progress_count,
+      "on_hold": on_hold_count,
       "resolved": resolved_count,
-      "top_issue_name": top_issue_name,
-      "top_issue_count": top_issue_count,
+      "overdue": overdue_count,
+      "escalated": escalated_active_count,
       "avg_resolution": avg_resolution_str,
+      "ack_compliance_pct": ack_compliance_pct,
+      "ack_evaluated_count": len(acked_tickets),
+      "res_compliance_pct": res_compliance_pct,
+      "res_evaluated_count": len(routine_resolved),
+      "doc_compliance_pct": doc_compliance_pct,
+      "net_web_pct": net_web_pct,
+      "odoo_pct": odoo_pct,
+      "pm_completion_pct": pm_completion_pct,
+      "vendor_followup_due_count": vendor_followup_due_count,
   }
 
-  # Build recurring device watchlist & lookup map
   repeat_rows = db.execute("""
         SELECT asset_tag,
                COUNT(*) AS cnt,
@@ -796,31 +1374,179 @@ def admin():
       for row in repeat_rows
   ]
 
+  it_agents = db.execute(
+      "SELECT id, full_name AS name, email, role FROM users WHERE role IN"
+      " ('it_staff', 'super_admin') AND is_active = 1 ORDER BY full_name"
+  ).fetchall()
+
+  all_users = (
+      db.execute(
+          "SELECT id, full_name, email, location, department, role, is_active,"
+          " created_at FROM users ORDER BY CASE role WHEN 'super_admin' THEN 0"
+          " WHEN 'it_staff' THEN 1 ELSE 2 END, full_name"
+      ).fetchall()
+      if is_super_admin
+      else []
+  )
+
   return render_template(
       "admin.html",
       tickets=tickets,
       locations=locations,
       departments=departments,
       categories=categories,
+      approval_dependencies=APPROVAL_DEPENDENCIES,
+      it_agents=it_agents,
+      all_users=all_users,
       status_filter=status_filter,
       location_filter=location_filter,
       department_filter=department_filter,
       category_filter=category_filter,
+      handler_filter=handler_filter,
       stats=stats,
       location_stats=location_stats,
       category_stats=category_stats,
       repeat_assets=repeat_assets,
       repeat_device_list=repeat_device_list,
+      ops_checks=ops_checks,
+      pm_records=pm_records,
+      vendor_issues=vendor_issues,
+      is_super_admin=is_super_admin,
+      current_admin_name=user["full_name"],
+      current_admin_email=user["email"],
       mail_enabled=MAIL_ENABLED,
   )
 
 
-@app.route("/admin/update/<int:ticket_id>", methods=["POST"])
-@admin_required
-def update_ticket(ticket_id):
-  new_status = request.form["status"]
-  asset_tag = request.form.get("asset_tag", "").strip().upper()
-  resolution_notes = request.form.get("resolution_notes", "").strip()
+# --- SUPER ADMIN USER & ROLE MANAGEMENT ROUTES ---
+
+
+@app.route("/admin/users/create", methods=["POST"])
+@super_admin_required
+def admin_create_user():
+  full_name = request.form["full_name"].strip()
+  email = request.form["email"].strip().lower()
+  password = request.form["password"]
+  location = request.form["location"].strip()
+  department = request.form["department"].strip()
+  role = request.form.get("role", "staff").strip()
+
+  if role not in ("staff", "it_staff", "super_admin"):
+    role = "staff"
+
+  db = get_db()
+  if db.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
+    flash(f"A user with email {email} already exists.", "warning")
+    return redirect(url_for("admin"))
+
+  now = datetime.now().strftime("%Y-%m-%d %H:%M")
+  db.execute(
+      """
+          INSERT INTO users (full_name, email, password_hash, location, department, role, is_active, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+      """,
+      (
+          full_name,
+          email,
+          generate_password_hash(password),
+          location,
+          department,
+          role,
+          now,
+      ),
+  )
+  db.commit()
+  flash(f"User {full_name} ({email}) created with role '{role}'.", "success")
+  return redirect(url_for("admin"))
+
+
+@app.route("/admin/users/<int:user_id>/role", methods=["POST"])
+@super_admin_required
+def admin_update_user_role(user_id):
+  actor = current_user()
+  new_role = request.form.get("role", "staff").strip()
+  if new_role not in ("staff", "it_staff", "super_admin"):
+    flash("Invalid role selected.", "danger")
+    return redirect(url_for("admin"))
+
+  db = get_db()
+  target = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+  if not target:
+    flash("User not found.", "danger")
+    return redirect(url_for("admin"))
+
+  if target["role"] == "super_admin" and new_role != "super_admin":
+    super_count = db.execute(
+        "SELECT COUNT(*) FROM users WHERE role = 'super_admin' AND is_active = 1"
+    ).fetchone()[0]
+    if super_count <= 1:
+      flash("Cannot demote the only active Super Admin account.", "danger")
+      return redirect(url_for("admin"))
+
+  db.execute("UPDATE users SET role = ? WHERE id = ?", (new_role, user_id))
+  db.commit()
+  flash(
+      f"Updated {target['full_name']} ({target['email']}) role to '{new_role}'"
+      f" (by {actor['full_name']}).",
+      "success",
+  )
+  return redirect(url_for("admin"))
+
+
+@app.route("/admin/users/<int:user_id>/reset-password", methods=["POST"])
+@super_admin_required
+def admin_reset_user_password(user_id):
+  new_pass = request.form.get("new_password", "").strip()
+  if len(new_pass) < 6:
+    flash("Password must be at least 6 characters.", "danger")
+    return redirect(url_for("admin"))
+
+  db = get_db()
+  target = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+  if target:
+    db.execute(
+        "UPDATE users SET password_hash = ? WHERE id = ?",
+        (generate_password_hash(new_pass), user_id),
+    )
+    db.commit()
+    flash(
+        f"Password reset for {target['full_name']} ({target['email']}).",
+        "success",
+    )
+  return redirect(url_for("admin"))
+
+
+@app.route("/admin/users/<int:user_id>/toggle-active", methods=["POST"])
+@super_admin_required
+def admin_toggle_user_active(user_id):
+  actor = current_user()
+  if actor["id"] == user_id:
+    flash("You cannot deactivate your own active Super Admin session.", "danger")
+    return redirect(url_for("admin"))
+
+  db = get_db()
+  target = db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+  if target:
+    new_state = 0 if target["is_active"] else 1
+    db.execute(
+        "UPDATE users SET is_active = ? WHERE id = ?", (new_state, user_id)
+    )
+    db.commit()
+    flash(
+        f"{'Activated' if new_state else 'Deactivated'} account for"
+        f" {target['full_name']}.",
+        "info",
+    )
+  return redirect(url_for("admin"))
+
+
+# --- TICKET ACTIONS (ACKNOWLEDGE, UPDATE, PROOF-BACKED SLA HOLD) ---
+
+
+@app.route("/admin/acknowledge/<int:ticket_id>", methods=["POST"])
+@it_staff_required
+def acknowledge_ticket(ticket_id):
+  u = current_user()
   now = datetime.now().strftime("%Y-%m-%d %H:%M")
 
   db = get_db()
@@ -828,120 +1554,488 @@ def update_ticket(ticket_id):
       "SELECT * FROM tickets WHERE id = ?", (ticket_id,)
   ).fetchone()
 
-  if ticket:
-    if new_status == "Resolved":
-      resolved_at = (
-          ticket["resolved_at"]
-          if (ticket["status"] == "Resolved" and ticket["resolved_at"])
-          else now
-      )
-    else:
-      resolved_at = ""
-
-    latest_note = (
-        resolution_notes if resolution_notes else ticket["resolution_notes"]
-    )
+  if ticket and not ticket["acknowledged_at"]:
+    new_status = "In Progress" if ticket["status"] == "Open" else ticket["status"]
     db.execute(
         """
-            UPDATE tickets 
-            SET status = ?, asset_tag = ?, resolution_notes = ?, updated_at = ?, resolved_at = ?
+            UPDATE tickets
+            SET acknowledged_at = ?, acknowledged_by_name = ?, acknowledged_by_email = ?,
+                handled_by_name = ?, handled_by_email = ?, status = ?, updated_at = ?
             WHERE id = ?
         """,
-        (new_status, asset_tag, latest_note, now, resolved_at, ticket_id),
-    )
-
-    thread_msg = (
-        resolution_notes
-        if resolution_notes
-        else f"Ticket status changed to {new_status}."
+        (
+            now,
+            u["full_name"],
+            u["email"],
+            u["full_name"],
+            u["email"],
+            new_status,
+            now,
+            ticket_id,
+        ),
     )
     db.execute(
         """
-            INSERT INTO ticket_messages (ticket_id, sender_role, sender_name, message, status_change, created_at)
-            VALUES (?, 'IT Support', 'IDL IT Team', ?, ?, ?)
+            INSERT INTO ticket_messages (ticket_id, sender_role, sender_name, sender_email, message, status_change, created_at)
+            VALUES (?, 'IT Support', ?, ?, 'Ticket acknowledged and initial diagnosis started.', ?, ?)
         """,
-        (ticket_id, thread_msg, new_status, now),
+        (ticket_id, u["full_name"], u["email"], new_status, now),
     )
     db.commit()
-
-    # Alert IT if the logged serial number is now a recurring hardware issue
-    if asset_tag:
-      device_count = db.execute(
-          "SELECT COUNT(*) FROM tickets WHERE asset_tag = ?", (asset_tag,)
-      ).fetchone()[0]
-      if device_count >= 2:
-        flash(
-            f"Recurring Device Alert: Serial {asset_tag} now has"
-            f" {device_count} recorded tickets in the system.",
-            "warning",
-        )
-
-    track_url = url_for("track", _external=True)
-    staff_subject = (
-        f"Re: [{ticket['ticket_code']}] IDL IT Support — {ticket['category']}"
+    flash(
+        f"Ticket {ticket['ticket_code']} acknowledged by {u['full_name']}"
+        f" ({u['email']}) at {now}.",
+        "success",
     )
-    staff_thread_id = f"<{ticket['ticket_code'].lower()}-staff@idlgroup.com.ng>"
+  return redirect(url_for("admin"))
 
-    reply_guidance = (
-        "Our IT team is actively working on this. You can post a follow-up"
-        " note on the portal or reply directly to this email thread if we"
-        " need more details.\n\n"
-        if new_status == "In Progress"
-        else ""
-    )
 
-    body = (
-        f"Hi {ticket['staff_name']},\n\n"
-        f"Your IDL IT Support ticket ({ticket['ticket_code']}) has been"
-        " updated.\n\n"
-        f"Current Status: {new_status}\n"
-        f"IT Support Update: {thread_msg}\n\n"
-        f"{reply_guidance}"
-        f"View full ticket conversation on the portal: {track_url}\n\n"
-        "Warm regards,\n"
-        "IT Support Team\n"
-        "Integrated Dairies Limited (IDL)"
-    )
-    send_email_async(
-        ticket["staff_email"],
-        staff_subject,
-        body,
-        reply_to=IT_ALERT_EMAIL,
-        in_reply_to=staff_thread_id,
-    )
+@app.route("/admin/update/<int:ticket_id>", methods=["POST"])
+@it_staff_required
+def update_ticket(ticket_id):
+  u = current_user()
+  new_status = request.form["status"]
+  asset_tag = request.form.get("asset_tag", "").strip().upper()
+  resolution_notes = request.form.get("resolution_notes", "").strip()
+  escalated_to = request.form.get("escalated_to", "").strip()
+  escalation_target_date = request.form.get("escalation_target_date", "").strip()
+  is_routine = 1 if request.form.get("is_routine", "1") == "1" else 0
+  approval_dependency = request.form.get("approval_dependency", "").strip()
+  approval_ref = request.form.get("approval_ref", "").strip()
 
-    if new_status == "Resolved":
+  now_dt = datetime.now()
+  now = now_dt.strftime("%Y-%m-%d %H:%M")
+
+  db = get_db()
+  ticket = db.execute(
+      "SELECT * FROM tickets WHERE id = ?", (ticket_id,)
+  ).fetchone()
+
+  if not ticket:
+    return redirect(url_for("admin"))
+
+  # Require documented proof/reference whenever pausing SLA for Finance / Approval / Parts
+  if new_status == "Pending Approval / Parts" and ticket["status"] != "Pending Approval / Parts":
+    if not approval_dependency or not approval_ref:
       flash(
-          f"Ticket {ticket['ticket_code']} marked Resolved and moved to the"
-          " Resolved Archive.",
-          "success",
+          "To pause the SLA clock for Approval/Finance/Parts, you must select"
+          " the Approving Authority and enter the Memo / Email / PO Reference"
+          " as audit proof.",
+          "danger",
       )
+      return redirect(url_for("admin"))
+
+  proof_filename, _ = save_uploaded_file(
+      request.files.get("approval_proof"), prefix="proof_"
+  )
+  if proof_filename is None:
+    flash(
+        "Unsupported proof file format. Please upload PNG, JPG, WEBP, or PDF.",
+        "danger",
+    )
+    return redirect(url_for("admin"))
+
+  acknowledged_at = ticket["acknowledged_at"] or now
+  ack_by_name = ticket["acknowledged_by_name"] or u["full_name"]
+  ack_by_email = ticket["acknowledged_by_email"] or u["email"]
+
+  hold_started_at = ticket["hold_started_at"] or ""
+  total_hold_mins = float(ticket["total_hold_mins"] or 0.0)
+  saved_dep = ticket["approval_dependency"] or ""
+  saved_ref = ticket["approval_ref"] or ""
+  saved_proof = ticket["approval_proof"] or ""
+
+  # 1. Entering Pending Approval / Parts -> Open a new verified Hold Audit Record
+  if new_status == "Pending Approval / Parts" and ticket["status"] != "Pending Approval / Parts":
+    hold_started_at = now
+    is_routine = 0
+    saved_dep = approval_dependency
+    saved_ref = approval_ref
+    if proof_filename:
+      saved_proof = proof_filename
+
+    db.execute(
+        """
+            INSERT INTO ticket_holds (
+                ticket_id, ticket_code, dependency_type, reference_note,
+                proof_file, paused_at, paused_by_name, paused_by_email
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            ticket_id,
+            ticket["ticket_code"],
+            approval_dependency,
+            approval_ref,
+            proof_filename,
+            now,
+            u["full_name"],
+            u["email"],
+        ),
+    )
+
+  # 2. Leaving Pending Approval / Parts -> Close the active Hold Audit Record & bank working minutes
+  elif ticket["status"] == "Pending Approval / Parts" and new_status != "Pending Approval / Parts":
+    hs_dt = parse_dt(hold_started_at)
+    held_this_cycle = (
+        business_minutes_between(hs_dt, now_dt) if hs_dt else 0.0
+    )
+    total_hold_mins += held_this_cycle
+    hold_started_at = ""
+
+    open_hold = db.execute(
+        "SELECT id FROM ticket_holds WHERE ticket_id = ? AND resumed_at = ''"
+        " ORDER BY id DESC LIMIT 1",
+        (ticket_id,),
+    ).fetchone()
+    if open_hold:
+      db.execute(
+          """
+              UPDATE ticket_holds
+              SET resumed_at = ?, working_mins_held = ?, resumed_by_name = ?, resumed_by_email = ?
+              WHERE id = ?
+          """,
+          (
+              now,
+              round(held_this_cycle, 1),
+              u["full_name"],
+              u["email"],
+              open_hold["id"],
+          ),
+      )
+
+  if new_status == "Resolved":
+    resolved_at = (
+        ticket["resolved_at"]
+        if (ticket["status"] == "Resolved" and ticket["resolved_at"])
+        else now
+    )
+  else:
+    resolved_at = ""
+
+  escalated_at = ticket["escalated_at"]
+  if escalated_to and escalated_to != ticket["escalated_to"]:
+    escalated_at = now
+
+  latest_note = (
+      resolution_notes if resolution_notes else ticket["resolution_notes"]
+  )
+  db.execute(
+      """
+          UPDATE tickets 
+          SET status = ?, asset_tag = ?, resolution_notes = ?, updated_at = ?,
+              resolved_at = ?, acknowledged_at = ?, acknowledged_by_name = ?,
+              acknowledged_by_email = ?, handled_by_name = ?, handled_by_email = ?,
+              escalated_to = ?, escalated_at = ?, escalation_target_date = ?,
+              is_routine = ?, hold_started_at = ?, total_hold_mins = ?,
+              approval_dependency = ?, approval_ref = ?, approval_proof = ?
+          WHERE id = ?
+      """,
+      (
+          new_status,
+          asset_tag,
+          latest_note,
+          now,
+          resolved_at,
+          acknowledged_at,
+          ack_by_name,
+          ack_by_email,
+          u["full_name"],
+          u["email"],
+          escalated_to,
+          escalated_at,
+          escalation_target_date,
+          is_routine,
+          hold_started_at,
+          total_hold_mins,
+          saved_dep,
+          saved_ref,
+          saved_proof,
+          ticket_id,
+      ),
+  )
+
+  hold_suffix = (
+      f" [SLA Paused — Awaiting {approval_dependency} | Ref: {approval_ref}]"
+      if (
+          new_status == "Pending Approval / Parts"
+          and ticket["status"] != "Pending Approval / Parts"
+      )
+      else (
+          " [Approval/Parts Received — SLA Clock Resumed]"
+          if (
+              ticket["status"] == "Pending Approval / Parts"
+              and new_status != "Pending Approval / Parts"
+          )
+          else ""
+      )
+  )
+  esc_suffix = (
+      f" [Escalated to: {escalated_to}]"
+      if escalated_to and escalated_to != ticket["escalated_to"]
+      else ""
+  )
+  thread_msg = (
+      f"{resolution_notes}{hold_suffix}{esc_suffix}"
+      if resolution_notes
+      else f"Ticket status changed to {new_status}.{hold_suffix}{esc_suffix}"
+  )
+  db.execute(
+      """
+          INSERT INTO ticket_messages (ticket_id, sender_role, sender_name, sender_email, message, status_change, proof_file, created_at)
+          VALUES (?, 'IT Support', ?, ?, ?, ?, ?, ?)
+      """,
+      (
+          ticket_id,
+          u["full_name"],
+          u["email"],
+          thread_msg,
+          new_status,
+          proof_filename,
+          now,
+      ),
+  )
+
+  if (
+      escalated_to
+      and escalated_to != ticket["escalated_to"]
+      and escalated_to not in ("", "IT Manager (Ikechukwu)")
+  ):
+    default_target = escalation_target_date or (
+        datetime.now() + timedelta(days=2)
+    ).strftime("%Y-%m-%d")
+    db.execute(
+        """
+            INSERT INTO vendor_issues (
+                vendor_name, ticket_code, issue_summary, agreed_action,
+                target_date, status, last_followup_at, escalated_to_manager,
+                logged_by_name, logged_by_email, created_at
+            ) VALUES (?, ?, ?, ?, ?, 'Open', ?, 1, ?, ?, ?)
+        """,
+        (
+            escalated_to,
+            ticket["ticket_code"],
+            f"[{ticket['category']}] {ticket['description'][:140]}",
+            resolution_notes or "Escalated for vendor intervention",
+            default_target,
+            now,
+            u["full_name"],
+            u["email"],
+            now,
+        ),
+    )
+
+  db.commit()
+
+  track_url = url_for("track", _external=True)
+  staff_subject = (
+      f"Re: [{ticket['ticket_code']}] IDL IT Support — {ticket['category']}"
+  )
+  staff_thread_id = f"<{ticket['ticket_code'].lower()}-staff@idlgroup.com.ng>"
+
+  body = (
+      f"Hi {ticket['staff_name']},\n\n"
+      f"Your IDL IT Support ticket ({ticket['ticket_code']}) has been updated"
+      f" by {u['full_name']} ({u['email']}).\n\n"
+      f"Current Status: {new_status}\n"
+      f"IT Support Update: {thread_msg}\n\n"
+      f"View full ticket conversation on the portal: {track_url}\n\n"
+      "Warm regards,\n"
+      f"{u['full_name']} — IDL IT Support"
+  )
+  send_email_async(
+      ticket["staff_email"],
+      staff_subject,
+      body,
+      reply_to=IT_ALERT_EMAIL,
+      in_reply_to=staff_thread_id,
+  )
+
+  flash(
+      f"Ticket {ticket['ticket_code']} updated ({new_status}) by"
+      f" {u['full_name']}.",
+      "success",
+  )
+  return redirect(url_for("admin"))
+
+
+# --- PMC OPERATIONS & COMPLIANCE LOG ROUTES ---
+
+
+@app.route("/admin/log-ops-check", methods=["POST"])
+@it_staff_required
+def log_ops_check():
+  u = current_user()
+  check_type = request.form["check_type"].strip()
+  target_name = request.form["target_name"].strip()
+  location = request.form["location"].strip()
+  status = request.form["status"].strip()
+  findings = request.form.get("findings", "").strip()
+  action_taken = request.form.get("action_taken", "").strip()
+  now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+  db = get_db()
+  db.execute(
+      """
+          INSERT INTO ops_checks (
+              check_type, target_name, location, status, findings, action_taken,
+              checked_by_name, checked_by_email, checked_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      """,
+      (
+          check_type,
+          target_name,
+          location,
+          status,
+          findings,
+          action_taken,
+          u["full_name"],
+          u["email"],
+          now,
+      ),
+  )
+  db.commit()
+  flash(f"Logged {check_type} check for {target_name} ({status}).", "success")
+  return redirect(url_for("admin"))
+
+
+@app.route("/admin/log-pm", methods=["POST"])
+@it_staff_required
+def log_pm():
+  u = current_user()
+  month_label = request.form["month_label"].strip()
+  location = request.form["location"].strip()
+  scheduled_count = int(request.form.get("scheduled_count") or 0)
+  completed_count = int(request.form.get("completed_count") or 0)
+  deferred_count = int(request.form.get("deferred_count") or 0)
+  deferral_reason = request.form.get("deferral_reason", "").strip()
+  revised_date = request.form.get("revised_date", "").strip()
+  endpoint_av_verified = 1 if request.form.get("endpoint_av_verified") else 0
+  docs_audited = 1 if request.form.get("docs_audited") else 0
+  notes = request.form.get("notes", "").strip()
+  now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+  db = get_db()
+  db.execute(
+      """
+          INSERT INTO pm_records (
+              month_label, location, scheduled_count, completed_count,
+              deferred_count, deferral_reason, revised_date,
+              endpoint_av_verified, docs_audited, notes,
+              recorded_by_name, recorded_by_email, recorded_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      """,
+      (
+          month_label,
+          location,
+          scheduled_count,
+          completed_count,
+          deferred_count,
+          deferral_reason,
+          revised_date,
+          endpoint_av_verified,
+          docs_audited,
+          notes,
+          u["full_name"],
+          u["email"],
+          now,
+      ),
+  )
+  db.commit()
+  flash(
+      f"Monthly PM & Documentation audit saved for {month_label} ({location}).",
+      "success",
+  )
+  return redirect(url_for("admin"))
+
+
+@app.route("/admin/vendor-issue", methods=["POST"])
+@it_staff_required
+def add_vendor_issue():
+  u = current_user()
+  vendor_name = request.form["vendor_name"].strip()
+  ticket_code = request.form.get("ticket_code", "").strip().upper()
+  issue_summary = request.form["issue_summary"].strip()
+  agreed_action = request.form.get("agreed_action", "").strip()
+  target_date = request.form["target_date"].strip()
+  escalated_to_manager = 1 if request.form.get("escalated_to_manager") else 0
+  now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+  db = get_db()
+  db.execute(
+      """
+          INSERT INTO vendor_issues (
+              vendor_name, ticket_code, issue_summary, agreed_action,
+              target_date, status, last_followup_at, escalated_to_manager,
+              logged_by_name, logged_by_email, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?, ?)
+      """,
+      (
+          vendor_name,
+          ticket_code,
+          issue_summary,
+          agreed_action,
+          target_date,
+          now,
+          escalated_to_manager,
+          u["full_name"],
+          u["email"],
+          now,
+      ),
+  )
+  db.commit()
+  flash(f"Vendor issue logged for {vendor_name}.", "success")
+  return redirect(url_for("admin"))
+
+
+@app.route("/admin/vendor-issue/<int:issue_id>/action", methods=["POST"])
+@it_staff_required
+def update_vendor_issue(issue_id):
+  u = current_user()
+  action = request.form.get("action", "followup")
+  note = request.form.get("note", "").strip()
+  now = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+  db = get_db()
+  issue = db.execute(
+      "SELECT * FROM vendor_issues WHERE id = ?", (issue_id,)
+  ).fetchone()
+  if issue:
+    if action == "resolve":
+      db.execute(
+          "UPDATE vendor_issues SET status = 'Resolved', last_followup_at = ?,"
+          " notes = ? WHERE id = ?",
+          (now, note or f"Closed by {u['full_name']}", issue_id),
+      )
+      flash(f"Vendor issue #{issue_id} closed.", "success")
+    elif action == "escalate":
+      db.execute(
+          "UPDATE vendor_issues SET escalated_to_manager = 1,"
+          " last_followup_at = ?, notes = ? WHERE id = ?",
+          (now, note or f"Escalated by {u['full_name']}", issue_id),
+      )
+      flash("Missed vendor deadline escalated to IT Manager.", "warning")
     else:
-      flash(
-          f"Ticket {ticket['ticket_code']} updated ({new_status}) and staff"
-          " notified.",
-          "success",
+      db.execute(
+          "UPDATE vendor_issues SET last_followup_at = ?, notes = ? WHERE id = ?",
+          (
+              now,
+              note or f"Follow-up logged by {u['full_name']} at {now}",
+              issue_id,
+          ),
       )
-
+      flash(f"2-day follow-up logged for {issue['vendor_name']}.", "success")
+    db.commit()
   return redirect(url_for("admin"))
 
 
 @app.route("/admin/test-email", methods=["POST"])
-@admin_required
+@it_staff_required
 def test_email():
   if not MAIL_ENABLED:
     flash(
         "Email notifications are currently disabled. Set MAIL_ENABLED=True in"
-        " your .env file and restart the app.",
+        " your .env file.",
         "warning",
-    )
-    return redirect(url_for("admin"))
-
-  if not SMTP_USER or not SMTP_PASSWORD or not IT_ALERT_EMAIL:
-    flash(
-        "Missing SMTP_USER, SMTP_PASSWORD, or IT_ALERT_EMAIL in your .env"
-        " file.",
-        "danger",
     )
     return redirect(url_for("admin"))
 
@@ -950,12 +2044,9 @@ def test_email():
         IT_ALERT_EMAIL,
         "[IDL-TEST] IDL IT Helpdesk — Test Email Alert",
         "Success! Your Integrated Dairies Limited (IDL) IT Helpdesk email"
-        " notifications are active and working properly.",
+        " notifications are active.",
     )
-    flash(
-        f"Test email sent successfully to {IT_ALERT_EMAIL}! Check your inbox.",
-        "success",
-    )
+    flash(f"Test email sent successfully to {IT_ALERT_EMAIL}!", "success")
   except Exception as e:
     flash(f"SMTP Error: {e}", "danger")
 
@@ -963,12 +2054,13 @@ def test_email():
 
 
 @app.route("/admin/export")
-@admin_required
+@it_staff_required
 def export_csv():
   status_filter = request.args.get("status", "All")
   location_filter = request.args.get("location", "All")
   department_filter = request.args.get("department", "All")
   category_filter = request.args.get("category", "All")
+  handler_filter = request.args.get("handler", "All")
 
   db = get_db()
   query = "SELECT * FROM tickets WHERE 1=1"
@@ -992,8 +2084,13 @@ def export_csv():
     query += " AND category = ?"
     params.append(category_filter)
 
+  if handler_filter != "All":
+    query += " AND (handled_by_email = ? OR acknowledged_by_email = ?)"
+    params.extend([handler_filter, handler_filter])
+
   query += " ORDER BY id DESC"
   rows = db.execute(query, params).fetchall()
+  now_dt = datetime.now()
 
   output = io.StringIO()
   writer = csv.writer(output)
@@ -1003,36 +2100,248 @@ def export_csv():
       "Staff Email",
       "Location",
       "Department",
-      "Device Serial Number",
+      "Asset / Serial Number",
       "Category",
       "Priority",
+      "Logged After Hours?",
+      "Routine Issue?",
       "Status",
+      "Created At",
+      "Acknowledged At",
+      "Acknowledged By",
+      "Working Ack Time (Mins)",
+      "Ack SLA Target (Mins)",
+      "Ack SLA Status",
+      "Resolved At",
+      "Handled By Name",
+      "Handled By Email",
+      "Gross Working Time (Hrs)",
+      "Verified Hold Time (Hrs)",
+      "Net IT Resolution Time (Hrs)",
+      "Res SLA Target (Hrs)",
+      "Res SLA Status",
+      "Approval / Parts Dependency",
+      "Approval Proof Reference",
+      "Escalated To",
       "Description",
       "Latest Resolution Notes",
-      "Created At",
-      "Updated At",
-      "Resolved At",
   ])
 
   for r in rows:
+    ev = evaluate_ticket_sla(r, now_dt)
     writer.writerow([
-        r["ticket_code"],
-        r["staff_name"],
-        r["staff_email"],
-        r["location"],
-        r["department"],
-        r["asset_tag"],
-        r["category"],
-        r["priority"],
-        r["status"],
-        r["description"],
-        r["resolution_notes"],
-        r["created_at"],
-        r["updated_at"],
-        r["resolved_at"],
+        ev["ticket_code"],
+        ev["staff_name"],
+        ev["staff_email"],
+        ev["location"],
+        ev["department"],
+        ev["asset_tag"],
+        ev["category"],
+        ev["priority"],
+        "Yes (Clock Paused)" if ev.get("logged_after_hours") else "No",
+        "Yes" if ev.get("is_routine", 1) == 1 else "No (Approval/Parts Dep)",
+        ev["status"],
+        ev["created_at"],
+        ev.get("acknowledged_at", ""),
+        f"{ev.get('acknowledged_by_name', '')} ({ev.get('acknowledged_by_email', '')})".strip(" ()"),
+        ev["ack_mins_taken"] if ev["ack_mins_taken"] is not None else "",
+        ev["sla_rule"]["ack_mins"],
+        ev["ack_status"],
+        ev.get("resolved_at", ""),
+        ev.get("handled_by_name", ""),
+        ev.get("handled_by_email", ""),
+        ev["gross_hours"],
+        ev["hold_hours"],
+        ev["res_hours_taken"] if ev["res_hours_taken"] is not None else "",
+        ev["sla_rule"]["res_hours"],
+        ev["res_status"],
+        ev.get("approval_dependency", ""),
+        ev.get("approval_ref", ""),
+        ev.get("escalated_to", ""),
+        ev["description"],
+        ev["resolution_notes"],
     ])
 
-  filename = f"idl_it_tickets_{datetime.now().strftime('%Y-%m-%d')}.csv"
+  filename = f"idl_it_tickets_audit_{datetime.now().strftime('%Y-%m-%d')}.csv"
+  return Response(
+      output.getvalue(),
+      mimetype="text/csv",
+      headers={"Content-Disposition": f"attachment; filename={filename}"},
+  )
+
+
+@app.route("/admin/export-pmc")
+@super_admin_required
+def export_pmc_pack():
+  """Super Admin Only: Exports individual or department-wide Appraisal Scorecard & Proof-Backed Audit Pack."""
+  handler_email = request.args.get("handler", "All").strip().lower()
+  db = get_db()
+  now_dt = datetime.now()
+
+  target_user = None
+  if handler_email != "all":
+    target_user = db.execute(
+        "SELECT full_name, email, role FROM users WHERE email = ?",
+        (handler_email,),
+    ).fetchone()
+
+  subject_name = (
+      target_user["full_name"] if target_user else "All IT Support Personnel"
+  )
+  subject_email = target_user["email"] if target_user else "Department-Wide"
+  file_slug = (
+      subject_name.replace(" ", "_") if target_user else "All_IT_Staff"
+  )
+
+  all_tickets = [
+      evaluate_ticket_sla(r, now_dt)
+      for r in db.execute("SELECT * FROM tickets ORDER BY id DESC").fetchall()
+  ]
+
+  if target_user:
+    scoped_tickets = [
+        t
+        for t in all_tickets
+        if target_user["email"]
+        in (t.get("handled_by_email"), t.get("acknowledged_by_email"))
+    ]
+    scoped_ids = [t["id"] for t in scoped_tickets]
+    if scoped_ids:
+      ph = ",".join("?" for _ in scoped_ids)
+      hold_logs = db.execute(
+          f"SELECT * FROM ticket_holds WHERE ticket_id IN ({ph}) ORDER BY id DESC",
+          scoped_ids,
+      ).fetchall()
+    else:
+      hold_logs = []
+    ops_checks = db.execute(
+        "SELECT * FROM ops_checks WHERE checked_by_email = ? ORDER BY id DESC",
+        (target_user["email"],),
+    ).fetchall()
+    pm_records = db.execute(
+        "SELECT * FROM pm_records WHERE recorded_by_email = ? ORDER BY id DESC",
+        (target_user["email"],),
+    ).fetchall()
+    vendor_issues = db.execute(
+        "SELECT * FROM vendor_issues WHERE logged_by_email = ? ORDER BY id DESC",
+        (target_user["email"],),
+    ).fetchall()
+  else:
+    scoped_tickets = all_tickets
+    hold_logs = db.execute(
+        "SELECT * FROM ticket_holds ORDER BY id DESC"
+    ).fetchall()
+    ops_checks = db.execute(
+        "SELECT * FROM ops_checks ORDER BY id DESC"
+    ).fetchall()
+    pm_records = db.execute(
+        "SELECT * FROM pm_records ORDER BY id DESC"
+    ).fetchall()
+    vendor_issues = db.execute(
+        "SELECT * FROM vendor_issues ORDER BY id DESC"
+    ).fetchall()
+
+  acked = [t for t in scoped_tickets if t["ack_sla_met"] is not None]
+  ack_pct = (
+      round(sum(1 for t in acked if t["ack_sla_met"]) / len(acked) * 100, 1)
+      if acked
+      else 100.0
+  )
+
+  routine_res = [
+      t
+      for t in scoped_tickets
+      if t["status"] == "Resolved"
+      and t.get("is_routine", 1) == 1
+      and t["res_sla_met"] is not None
+  ]
+  res_pct = (
+      round(
+          sum(1 for t in routine_res if t["res_sla_met"])
+          / len(routine_res)
+          * 100,
+          1,
+      )
+      if routine_res
+      else 100.0
+  )
+
+  output = io.StringIO()
+  writer = csv.writer(output)
+  writer.writerow(["INTEGRATED DAIRIES LIMITED (IDL) — IT PERFORMANCE & AUDIT REPORT"])
+  writer.writerow(["Staff Member:", subject_name, "Email:", subject_email, "Working Hours:", "Mon-Fri 07:30 - 16:00"])
+  writer.writerow(["Generated At:", now_dt.strftime("%Y-%m-%d %H:%M")])
+  writer.writerow([])
+  writer.writerow(["SECTION 1: EXECUTIVE KPI SUMMARY (WORKING HOURS & NET OF VERIFIED APPROVAL HOLDS)"])
+  writer.writerow(["KPI Metric", "Benchmark Target", "Actual Performance", "Sample Size"])
+  writer.writerow(["Helpdesk Acknowledgement SLA Compliance", ">= 90%", f"{ack_pct}%", f"{len(acked)} acknowledged tickets"])
+  writer.writerow(["Routine Incident Resolution SLA Compliance", ">= 85%", f"{res_pct}%", f"{len(routine_res)} routine resolved tickets"])
+  writer.writerow(["Total Tickets Attended", "100% Documented", len(scoped_tickets), "All branches"])
+  writer.writerow(["Verified Approval / Finance / Parts Delay Logs", "100% Proof-Backed", len(hold_logs), "Hold audit entries"])
+  writer.writerow(["Weekly Network & Website Checks Logged", "Weekly", len(ops_checks), "Dated check records"])
+  writer.writerow(["Monthly Preventive Maintenance Audits", ">= 95% Monthly", len(pm_records), "Monthly branch logs"])
+  writer.writerow(["Vendor & Cybrosis Escalation Records", "100% Tracked", len(vendor_issues), "Vendor log entries"])
+  writer.writerow([])
+
+  writer.writerow(["SECTION 2: ATTENDED TICKET AUDIT LOG (GROSS vs. VERIFIED HOLD vs. NET IT TIME)"])
+  writer.writerow(["Ticket ID", "Category", "Location", "Status", "Created At", "Acknowledged By", "Ack Mins", "Ack SLA", "Handled By", "Gross Hrs", "Verified Hold Hrs", "Net IT Hrs", "Res SLA", "Approval Dependency", "Proof Ref"])
+  for t in scoped_tickets:
+    writer.writerow([
+        t["ticket_code"], t["category"], t["location"], t["status"], t["created_at"],
+        f"{t.get('acknowledged_by_name', '')} ({t.get('acknowledged_by_email', '')})".strip(" ()"),
+        t["ack_mins_taken"] if t["ack_mins_taken"] is not None else "",
+        t["ack_status"],
+        f"{t.get('handled_by_name', '')} ({t.get('handled_by_email', '')})".strip(" ()"),
+        t["gross_hours"],
+        t["hold_hours"],
+        t["res_hours_taken"] if t["res_hours_taken"] is not None else "",
+        t["res_status"],
+        t.get("approval_dependency", ""),
+        t.get("approval_ref", ""),
+    ])
+  writer.writerow([])
+
+  writer.writerow(["SECTION 3: PROOF-BACKED APPROVAL / FINANCE / PARTS DELAY AUDIT LOG"])
+  writer.writerow(["Ticket ID", "Approving Authority / Dependency", "Memo / Email / PO Proof Reference", "Proof Attachment", "Paused At", "Resumed At", "Working Mins Held", "Paused By", "Resumed By"])
+  for h in hold_logs:
+    writer.writerow([
+        h["ticket_code"], h["dependency_type"], h["reference_note"],
+        h["proof_file"] or "Reference Logged",
+        h["paused_at"], h["resumed_at"] or "Still Awaiting Approval",
+        h["working_mins_held"],
+        f"{h['paused_by_name']} ({h['paused_by_email']})",
+        f"{h['resumed_by_name']} ({h['resumed_by_email']})".strip(" ()"),
+    ])
+  writer.writerow([])
+
+  writer.writerow(["SECTION 4: WEEKLY NETWORK & WEBSITE CHECK LOG"])
+  writer.writerow(["Date/Time", "Check Type", "Target", "Location", "Status", "Checked By", "Findings"])
+  for c in ops_checks:
+    writer.writerow([c["checked_at"], c["check_type"], c["target_name"], c["location"], c["status"], f"{c['checked_by_name']} ({c['checked_by_email']})", c["findings"]])
+  writer.writerow([])
+
+  writer.writerow(["SECTION 5: MONTHLY PREVENTIVE MAINTENANCE & DOCUMENTATION AUDIT"])
+  writer.writerow(["Month", "Location", "Scheduled", "Completed", "Deferred", "Deferral Reason", "Endpoint AV", "Docs Audited", "Recorded By"])
+  for p in pm_records:
+    writer.writerow([
+        p["month_label"], p["location"], p["scheduled_count"], p["completed_count"],
+        p["deferred_count"], p["deferral_reason"],
+        "Yes" if p["endpoint_av_verified"] else "No",
+        "Yes" if p["docs_audited"] else "No",
+        f"{p['recorded_by_name']} ({p['recorded_by_email']})",
+    ])
+  writer.writerow([])
+
+  writer.writerow(["SECTION 6: VENDOR & CYBROSIS ESCALATION TRACKER"])
+  writer.writerow(["Vendor", "Ticket Ref", "Issue Summary", "Target Date", "Status", "Last Follow-Up", "Logged By"])
+  for v in vendor_issues:
+    writer.writerow([
+        v["vendor_name"], v["ticket_code"], v["issue_summary"],
+        v["target_date"], v["status"], v["last_followup_at"],
+        f"{v['logged_by_name']} ({v['logged_by_email']})",
+    ])
+
+  filename = f"IDL_IT_Audit_Report_{file_slug}_{now_dt.strftime('%Y-%m-%d')}.csv"
   return Response(
       output.getvalue(),
       mimetype="text/csv",

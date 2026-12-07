@@ -3,21 +3,102 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h3 class="fw-bold mb-1" style="color: #398897;">IDL IT Support Command Center</h3>
-        <p class="text-muted small mb-0">Manage active tickets, spot recurring device issues, and monitor branch support trends.</p>
+        <p class="text-muted small mb-0">
+            Signed in as <strong>{{ current_admin_name }}</strong> (<code>{{ current_admin_email }}</code>) • Manage SLAs, approval holds, escalations, and operational checks.
+        </p>
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-wrap gap-2 align-items-center">
         <form method="POST" action="{{ url_for('test_email') }}" class="m-0">
             <button type="submit" class="btn btn-sm {{ 'btn-outline-success' if mail_enabled else 'btn-outline-secondary' }}">
                 {{ 'Test Email Alerts (Active)' if mail_enabled else 'Email Alerts (Off)' }}
             </button>
         </form>
-        <a href="{{ url_for('export_csv', status=status_filter, location=location_filter, department=department_filter, category=category_filter) }}" class="btn btn-sm btn-ff-green">
-            Export CSV Report
+        <a href="{{ url_for('export_csv', status=status_filter, location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="btn btn-sm btn-outline-primary">
+            Export Ticket CSV
         </a>
+        {% if is_super_admin %}
+        <form method="GET" action="{{ url_for('export_pmc_pack') }}" class="d-flex gap-1 m-0">
+            <select name="handler" class="form-select form-select-sm" style="width: auto;">
+                <option value="All">Report Scope: All IT Staff</option>
+                {% for ag in it_agents %}
+                <option value="{{ ag['email'] }}">Report For: {{ ag['name'] }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-ff-green fw-semibold">Export Audit Report</button>
+        </form>
+        {% endif %}
     </div>
 </div>
 
-<!-- KPI Summary Cards -->
+<!-- PMC Appraisal Scorecard Banner (Super Admin Only) -->
+{% if is_super_admin %}
+<div class="card border-0 shadow-sm mb-4" style="background: linear-gradient(135deg, #f3fbfc 0%, #ffffff 100%); border-left: 5px solid #56AF00 !important;">
+    <div class="card-body p-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+            <span class="fw-bold small text-uppercase" style="color: #398897;">2026–2027 PMC Live Performance Scorecard (Working Hours: Mon–Fri, 07:30–16:00)</span>
+            <span class="badge bg-light text-dark border">Net Avg Resolution: {{ stats['avg_resolution'] }}</span>
+        </div>
+        <div class="row g-2 text-center">
+            <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-white border h-100">
+                    <div class="text-muted" style="font-size: 0.72rem;">Ack SLA (Target &ge;90%)</div>
+                    <div class="fs-5 fw-bold {{ 'text-success' if stats['ack_compliance_pct'] >= 90 else 'text-danger' }}">
+                        {{ stats['ack_compliance_pct'] }}%
+                    </div>
+                    <div class="text-muted" style="font-size: 0.7rem;">{{ stats['ack_evaluated_count'] }} acked</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-white border h-100">
+                    <div class="text-muted" style="font-size: 0.72rem;">Routine Resolve (&ge;85%)</div>
+                    <div class="fs-5 fw-bold {{ 'text-success' if stats['res_compliance_pct'] >= 85 else 'text-danger' }}">
+                        {{ stats['res_compliance_pct'] }}%
+                    </div>
+                    <div class="text-muted" style="font-size: 0.7rem;">{{ stats['res_evaluated_count'] }} routine</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-white border h-100">
+                    <div class="text-muted" style="font-size: 0.72rem;">Net / Web 30m (&ge;90%)</div>
+                    <div class="fs-5 fw-bold {{ 'text-success' if stats['net_web_pct'] >= 90 else 'text-danger' }}">
+                        {{ stats['net_web_pct'] }}%
+                    </div>
+                    <div class="text-muted" style="font-size: 0.7rem;">30-min response</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-white border h-100">
+                    <div class="text-muted" style="font-size: 0.72rem;">Odoo 1h Ack (&ge;90%)</div>
+                    <div class="fs-5 fw-bold {{ 'text-success' if stats['odoo_pct'] >= 90 else 'text-danger' }}">
+                        {{ stats['odoo_pct'] }}%
+                    </div>
+                    <div class="text-muted" style="font-size: 0.7rem;">1-hr response</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-white border h-100">
+                    <div class="text-muted" style="font-size: 0.72rem;">Monthly PM (&ge;95%)</div>
+                    <div class="fs-5 fw-bold {{ 'text-success' if stats['pm_completion_pct'] >= 95 else 'text-warning' }}">
+                        {{ stats['pm_completion_pct'] }}%
+                    </div>
+                    <div class="text-muted" style="font-size: 0.7rem;">Scheduled PMs</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <div class="p-2 rounded bg-white border h-100">
+                    <div class="text-muted" style="font-size: 0.72rem;">1-Day Docs (100%)</div>
+                    <div class="fs-5 fw-bold {{ 'text-success' if stats['doc_compliance_pct'] >= 95 else 'text-warning' }}">
+                        {{ stats['doc_compliance_pct'] }}%
+                    </div>
+                    <div class="text-muted" style="font-size: 0.7rem;">Logged on time</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Queue Counter Cards -->
 <div class="row g-3 mb-4">
     <div class="col-6 col-md-2">
         <div class="card p-3 text-center h-100">
@@ -39,26 +120,25 @@
     </div>
     <div class="col-6 col-md-2">
         <div class="card p-3 text-center h-100">
+            <div class="small text-muted fw-semibold">Awaiting Approval</div>
+            <div class="fs-3 fw-bold text-info">{{ stats['on_hold'] }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card p-3 text-center h-100">
+            <div class="small text-muted fw-semibold">Overdue SLA</div>
+            <div class="fs-3 fw-bold text-danger">{{ stats['overdue'] }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-2">
+        <div class="card p-3 text-center h-100">
             <div class="small text-muted fw-semibold">Resolved Archive</div>
             <div class="fs-3 fw-bold text-success">{{ stats['resolved'] }}</div>
         </div>
     </div>
-    <div class="col-6 col-md-2">
-        <div class="card p-3 text-center h-100">
-            <div class="small text-muted fw-semibold">Most Common Issue</div>
-            <div class="fw-bold mt-1 small" style="color: #68266C;">{{ stats['top_issue_name'] }}</div>
-            <div class="small text-muted">{{ stats['top_issue_count'] }}</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-2">
-        <div class="card p-3 text-center h-100">
-            <div class="small text-muted fw-semibold">Avg Resolution</div>
-            <div class="fs-4 fw-bold mt-1" style="color: #398897;">{{ stats['avg_resolution'] }}</div>
-        </div>
-    </div>
 </div>
 
-<!-- Issue Trends & Recurring Hardware Watchlist (Top Overview) -->
+<!-- Issue Trends & Recurring Hardware Watchlist -->
 <div class="row g-3 mb-4">
     <div class="col-lg-4">
         <div class="card p-3 h-100">
@@ -106,13 +186,13 @@
                     {{ repeat_device_list | length }} Flagged
                 </span>
             </div>
-            <p class="small text-muted mb-2">Devices with 2 or more reported issues (candidate for replacement or deep inspection):</p>
+            <p class="small text-muted mb-2">Devices with 2+ reported issues (escalate to IT Manager within 1 business day):</p>
             {% if repeat_device_list %}
                 <div class="d-flex flex-column gap-2">
                     {% for dev in repeat_device_list %}
                     <div class="p-2 rounded-2 bg-light border-start border-4 border-danger small">
                         <div class="d-flex justify-content-between">
-                            <strong>Serial: {{ dev['serial'] }}</strong>
+                            <strong>Asset/Serial: {{ dev['serial'] }}</strong>
                             <span class="badge bg-danger">{{ dev['count'] }}x Issues</span>
                         </div>
                         <div class="text-muted" style="font-size: 0.78rem;">
@@ -130,28 +210,426 @@
     </div>
 </div>
 
+<!-- PMC Operations, Compliance Checklists & Users/Roles Tabs -->
+<div class="card mb-4">
+    <div class="card-header bg-white py-2 px-3">
+        <ul class="nav nav-pills card-header-pills small fw-semibold" id="pmcTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="vendor-tab" data-bs-toggle="tab" data-bs-target="#vendorPane" type="button" role="tab">
+                    Vendor & Cybrosis Tracker
+                    {% if stats['vendor_followup_due_count'] > 0 %}
+                    <span class="badge bg-danger ms-1">{{ stats['vendor_followup_due_count'] }} Due</span>
+                    {% endif %}
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="weekly-tab" data-bs-toggle="tab" data-bs-target="#weeklyPane" type="button" role="tab">
+                    Weekly Network & Website Checks ({{ ops_checks | length }})
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="pm-tab" data-bs-toggle="tab" data-bs-target="#pmPane" type="button" role="tab">
+                    Monthly PM & Docs Audit ({{ pm_records | length }})
+                </button>
+            </li>
+            {% if is_super_admin %}
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="users-tab" data-bs-toggle="tab" data-bs-target="#usersPane" type="button" role="tab">
+                    Users &amp; Roles ({{ all_users | length }})
+                </button>
+            </li>
+            {% endif %}
+        </ul>
+    </div>
+    <div class="card-body p-3 tab-content">
+        <!-- Tab 1: Vendor & Cybrosis Escalation Tracker -->
+        <div class="tab-pane fade show active" id="vendorPane" role="tabpanel">
+            <form method="POST" action="{{ url_for('add_vendor_issue') }}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Vendor / Partner *</label>
+                    <select name="vendor_name" class="form-select form-select-sm" required>
+                        <option value="Cybrosis (Odoo Partner)">Cybrosis (Odoo Partner)</option>
+                        <option value="GO54 / WhoGoHost">GO54 / WhoGoHost</option>
+                        <option value="ISP / Internet Provider">ISP / Internet Provider</option>
+                        <option value="Hardware Repair Vendor">Hardware Repair Vendor</option>
+                        <option value="Other Service Provider">Other Service Provider</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Ticket Ref</label>
+                    <input type="text" name="ticket_code" class="form-control form-control-sm" placeholder="e.g. IDL-1004">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Issue & Agreed Action *</label>
+                    <input type="text" name="issue_summary" class="form-control form-control-sm" placeholder="Describe issue & vendor commitment..." required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Target Date *</label>
+                    <input type="date" name="target_date" class="form-control form-control-sm" required>
+                </div>
+                <div class="col-md-1">
+                    <div class="form-check small mb-1">
+                        <input class="form-check-input" type="checkbox" name="escalated_to_manager" value="1" id="escMgrCheck" checked>
+                        <label class="form-check-label" for="escMgrCheck">CC IT Mgr</label>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-ff-primary w-100">Log Vendor Issue</button>
+                </div>
+            </form>
+
+            {% if vendor_issues %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Vendor</th>
+                            <th>Ref</th>
+                            <th>Issue / Action</th>
+                            <th>Target Date</th>
+                            <th>Last Follow-Up</th>
+                            <th>Logged By</th>
+                            <th>Status</th>
+                            <th>Quick Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in vendor_issues %}
+                        <tr class="{{ 'table-danger' if v['is_missed_deadline'] else ('table-warning' if v['needs_followup'] else '') }}">
+                            <td class="fw-semibold">{{ v['vendor_name'] }}</td>
+                            <td>{{ v['ticket_code'] or '-' }}</td>
+                            <td>
+                                {{ v['issue_summary'] }}
+                                {% if v['notes'] %}<div class="text-muted" style="font-size: 0.75rem;">Note: {{ v['notes'] }}</div>{% endif %}
+                            </td>
+                            <td>
+                                {{ v['target_date'] }}
+                                {% if v['is_missed_deadline'] %}<span class="badge bg-danger ms-1">Missed</span>{% endif %}
+                            </td>
+                            <td>
+                                {{ v['last_followup_at'] }}
+                                {% if v['needs_followup'] %}<span class="badge bg-warning text-dark ms-1">2-Day Follow-Up Due</span>{% endif %}
+                            </td>
+                            <td>{{ v['logged_by_name'] or '-' }}</td>
+                            <td>
+                                <span class="badge {{ 'bg-success' if v['status'] == 'Resolved' else 'bg-primary' }}">{{ v['status'] }}</span>
+                            </td>
+                            <td>
+                                {% if v['status'] == 'Open' %}
+                                <form method="POST" action="{{ url_for('update_vendor_issue', issue_id=v['id']) }}" class="d-flex gap-1 m-0">
+                                    <button type="submit" name="action" value="followup" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size: 0.75rem;">Log Follow-Up</button>
+                                    <button type="submit" name="action" value="escalate" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 0.75rem;">Escalate</button>
+                                    <button type="submit" name="action" value="resolve" class="btn btn-xs btn-outline-success py-0 px-2" style="font-size: 0.75rem;">Close</button>
+                                </form>
+                                {% else %}
+                                <span class="text-muted">Closed</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">No external vendor or Cybrosis escalations logged yet.</p>
+            {% endif %}
+        </div>
+
+        <!-- Tab 2: Weekly Network & Website Check Log -->
+        <div class="tab-pane fade" id="weeklyPane" role="tabpanel">
+            <form method="POST" action="{{ url_for('log_ops_check') }}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Check Type *</label>
+                    <select name="check_type" class="form-select form-select-sm" required>
+                        <option value="Weekly Network Check">Weekly Network Check</option>
+                        <option value="Website Uptime Check">Website Uptime Check</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Target System / Website *</label>
+                    <select name="target_name" class="form-select form-select-sm" required>
+                        <option value="idlgroup.com.ng (Corporate Website)">idlgroup.com.ng (Corporate Website)</option>
+                        <option value="farmfreshng.com (FarmFresh Direct)">farmfreshng.com (FarmFresh Direct)</option>
+                        <option value="Branch LAN / Wi-Fi / Routers">Branch LAN / Wi-Fi / Routers</option>
+                        <option value="Starlink / Primary ISP Link">Starlink / Primary ISP Link</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Location *</label>
+                    <select name="location" class="form-select form-select-sm" required>
+                        {% for loc in locations %}
+                        <option value="{{ loc }}">{{ loc }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Status *</label>
+                    <select name="status" class="form-select form-select-sm" required>
+                        <option value="Healthy / Online">Healthy / Online</option>
+                        <option value="Degraded / Slow">Degraded / Slow</option>
+                        <option value="Down / Escalated (30m)">Down / Escalated (30m)</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Findings / Action</label>
+                    <input type="text" name="findings" class="form-control form-control-sm" placeholder="All links stable...">
+                </div>
+                <div class="col-md-1">
+                    <button type="submit" class="btn btn-sm btn-ff-green w-100">Log</button>
+                </div>
+            </form>
+
+            {% if ops_checks %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date / Time</th>
+                            <th>Type</th>
+                            <th>Target</th>
+                            <th>Location</th>
+                            <th>Status</th>
+                            <th>Checked By</th>
+                            <th>Findings</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in ops_checks %}
+                        <tr>
+                            <td>{{ c['checked_at'] }}</td>
+                            <td>{{ c['check_type'] }}</td>
+                            <td class="fw-semibold">{{ c['target_name'] }}</td>
+                            <td>{{ c['location'] }}</td>
+                            <td>
+                                <span class="badge {{ 'bg-success' if 'Healthy' in c['status'] else 'bg-danger' }}">{{ c['status'] }}</span>
+                            </td>
+                            <td>{{ c['checked_by_name'] or '-' }}</td>
+                            <td>{{ c['findings'] or 'Normal operation verified' }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">No weekly network or website checks logged yet.</p>
+            {% endif %}
+        </div>
+
+        <!-- Tab 3: Monthly Preventive Maintenance & Documentation Review -->
+        <div class="tab-pane fade" id="pmPane" role="tabpanel">
+            <form method="POST" action="{{ url_for('log_pm') }}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Review Month *</label>
+                    <input type="text" name="month_label" class="form-control form-control-sm" placeholder="e.g. Dec 2026" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Location *</label>
+                    <select name="location" class="form-select form-select-sm" required>
+                        {% for loc in locations %}
+                        <option value="{{ loc }}">{{ loc }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-semibold mb-1">Sched *</label>
+                    <input type="number" name="scheduled_count" class="form-control form-control-sm" min="0" value="10" required>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-semibold mb-1">Done *</label>
+                    <input type="number" name="completed_count" class="form-control form-control-sm" min="0" value="10" required>
+                </div>
+                <div class="col-md-1">
+                    <label class="form-label small fw-semibold mb-1">Defer</label>
+                    <input type="number" name="deferred_count" class="form-control form-control-sm" min="0" value="0">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Deferral Reason / Notes</label>
+                    <input type="text" name="deferral_reason" class="form-control form-control-sm" placeholder="Reason & revised date if deferred">
+                </div>
+                <div class="col-md-2">
+                    <div class="form-check small">
+                        <input class="form-check-input" type="checkbox" name="endpoint_av_verified" value="1" id="avCheck" checked>
+                        <label class="form-check-label" for="avCheck">AV/Updates Verified</label>
+                    </div>
+                    <div class="form-check small">
+                        <input class="form-check-input" type="checkbox" name="docs_audited" value="1" id="docCheck" checked>
+                        <label class="form-check-label" for="docCheck">Monthly Docs Audited</label>
+                    </div>
+                </div>
+                <div class="col-md-1">
+                    <button type="submit" class="btn btn-sm btn-ff-primary w-100">Save</button>
+                </div>
+            </form>
+
+            {% if pm_records %}
+            <div class="table-responsive">
+                <table class="table table-sm table-hover small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Month</th>
+                            <th>Location</th>
+                            <th>Completed / Sched</th>
+                            <th>Rate</th>
+                            <th>Deferred & Reason</th>
+                            <th>Security & Docs</th>
+                            <th>Recorded By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in pm_records %}
+                        {% set rate = ((p['completed_count'] / p['scheduled_count']) * 100) | round(1) if p['scheduled_count'] > 0 else 100 %}
+                        <tr>
+                            <td class="fw-semibold">{{ p['month_label'] }}</td>
+                            <td>{{ p['location'] }}</td>
+                            <td>{{ p['completed_count'] }} / {{ p['scheduled_count'] }}</td>
+                            <td>
+                                <span class="badge {{ 'bg-success' if rate >= 95 else 'bg-warning text-dark' }}">{{ rate }}%</span>
+                            </td>
+                            <td>{{ p['deferred_count'] }} {{ '(' + p['deferral_reason'] + ')' if p['deferral_reason'] else '' }}</td>
+                            <td>
+                                AV: {{ 'Yes' if p['endpoint_av_verified'] else 'No' }} • Docs: {{ 'Yes' if p['docs_audited'] else 'No' }}
+                            </td>
+                            <td>{{ p['recorded_by_name'] or '-' }} ({{ p['recorded_at'] }})</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="small text-muted mb-0">No monthly preventive maintenance summaries recorded yet.</p>
+            {% endif %}
+        </div>
+
+        <!-- Tab 4: Users & Roles Management (Super Admin Only) -->
+        {% if is_super_admin %}
+        <div class="tab-pane fade" id="usersPane" role="tabpanel">
+            <form method="POST" action="{{ url_for('admin_create_user') }}" class="row g-2 align-items-end mb-3 pb-3 border-bottom">
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Full Name *</label>
+                    <input type="text" name="full_name" class="form-control form-control-sm" placeholder="e.g. Ikechukwu" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Email *</label>
+                    <input type="email" name="email" class="form-control form-control-sm" placeholder="user@idlgroup.com.ng" required>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Temp Password *</label>
+                    <div class="input-group input-group-sm">
+                        <input type="password" name="password" id="newUserPass" class="form-control" minlength="6" required>
+                        <button type="button" class="btn btn-outline-secondary toggle-pw" data-target="newUserPass">Show</button>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Location *</label>
+                    <select name="location" class="form-select form-select-sm" required>
+                        {% for loc in locations %}<option value="{{ loc }}">{{ loc }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold mb-1">Role *</label>
+                    <select name="role" class="form-select form-select-sm" required>
+                        <option value="staff">Staff (Portal Only)</option>
+                        <option value="it_staff" selected>IT Support (Command Center)</option>
+                        <option value="super_admin">Super Admin (Full Access)</option>
+                    </select>
+                </div>
+                <input type="hidden" name="department" value="IT Department">
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-sm btn-ff-primary w-100">Add User</button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle small mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Branch / Dept</th>
+                            <th>Role &amp; Privileges</th>
+                            <th>Status</th>
+                            <th>Password Reset &amp; Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for u in all_users %}
+                        <tr>
+                            <td class="fw-semibold">{{ u['full_name'] }}</td>
+                            <td><code>{{ u['email'] }}</code></td>
+                            <td>{{ u['location'] }} • {{ u['department'] }}</td>
+                            <td>
+                                <form method="POST" action="{{ url_for('admin_update_user_role', user_id=u['id']) }}" class="d-flex gap-1 m-0">
+                                    <select name="role" class="form-select form-select-sm" style="width: auto; font-size: 0.78rem;">
+                                        <option value="staff" {{ 'selected' if u['role'] == 'staff' else '' }}>Staff</option>
+                                        <option value="it_staff" {{ 'selected' if u['role'] == 'it_staff' else '' }}>IT Support</option>
+                                        <option value="super_admin" {{ 'selected' if u['role'] == 'super_admin' else '' }}>Super Admin</option>
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.75rem;">Save</button>
+                                </form>
+                            </td>
+                            <td>
+                                <span class="badge {{ 'bg-success' if u['is_active'] else 'bg-secondary' }}">
+                                    {{ 'Active' if u['is_active'] else 'Inactive' }}
+                                </span>
+                            </td>
+                            <td class="d-flex gap-1">
+                                <form method="POST" action="{{ url_for('admin_reset_user_password', user_id=u['id']) }}" class="d-flex gap-1 m-0">
+                                    <div class="input-group input-group-sm" style="width: 155px;">
+                                        <input type="password" name="new_password" id="resetPass{{ u['id'] }}" class="form-control" placeholder="New pass" minlength="6" style="font-size: 0.75rem;" required>
+                                        <button type="button" class="btn btn-outline-secondary py-0 px-1 toggle-pw" data-target="resetPass{{ u['id'] }}" style="font-size: 0.7rem;">Show</button>
+                                    </div>
+                                    <button type="submit" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size: 0.75rem;">Reset</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('admin_toggle_user_active', user_id=u['id']) }}" class="m-0">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;">
+                                        {{ 'Disable' if u['is_active'] else 'Enable' }}
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
 <!-- Queue Tabs & Filters -->
 <div class="card mb-4">
     <div class="card-body p-3">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div class="btn-group flex-wrap" role="group">
-                <a href="{{ url_for('admin', status='Active', location=location_filter, department=department_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='Active', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Active' else 'btn-outline-secondary' }}">
                     Active Queue ({{ stats['active'] }})
                 </a>
-                <a href="{{ url_for('admin', status='Open', location=location_filter, department=department_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='Open', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Open' else 'btn-outline-secondary' }}">
                     Open ({{ stats['open'] }})
                 </a>
-                <a href="{{ url_for('admin', status='In Progress', location=location_filter, department=department_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='In Progress', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'In Progress' else 'btn-outline-secondary' }}">
                     In Progress ({{ stats['in_progress'] }})
                 </a>
-                <a href="{{ url_for('admin', status='Resolved', location=location_filter, department=department_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='Pending Approval / Parts', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
+                   class="btn btn-sm {{ 'btn-info text-dark fw-semibold' if status_filter == 'Pending Approval / Parts' else 'btn-outline-info' }}">
+                    On Hold / Approval ({{ stats['on_hold'] }})
+                </a>
+                <a href="{{ url_for('admin', status='Overdue', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
+                   class="btn btn-sm {{ 'btn-danger' if status_filter == 'Overdue' else 'btn-outline-danger' }}">
+                    Overdue SLA ({{ stats['overdue'] }})
+                </a>
+                <a href="{{ url_for('admin', status='Escalated', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
+                   class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'Escalated' else 'btn-outline-secondary' }}">
+                    Escalated ({{ stats['escalated'] }})
+                </a>
+                <a href="{{ url_for('admin', status='Resolved', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-green' if status_filter == 'Resolved' else 'btn-outline-secondary' }}">
                     Resolved Archive ({{ stats['resolved'] }})
                 </a>
-                <a href="{{ url_for('admin', status='All', location=location_filter, department=department_filter, category=category_filter) }}"
+                <a href="{{ url_for('admin', status='All', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}"
                    class="btn btn-sm {{ 'btn-ff-primary' if status_filter == 'All' else 'btn-outline-secondary' }}">
                     All ({{ stats['total'] }})
                 </a>
@@ -177,6 +655,12 @@
                     <option value="{{ cat }}" {{ 'selected' if category_filter == cat else '' }}>{{ cat }}</option>
                     {% endfor %}
                 </select>
+                <select name="handler" class="form-select form-select-sm" style="width: auto;">
+                    <option value="All">All IT Handlers</option>
+                    {% for ag in it_agents %}
+                    <option value="{{ ag['email'] }}" {{ 'selected' if handler_filter == ag['email'] else '' }}>{{ ag['name'] }}</option>
+                    {% endfor %}
+                </select>
                 <button type="submit" class="btn btn-sm btn-ff-primary">Filter</button>
             </form>
         </div>
@@ -186,7 +670,7 @@
 <!-- Ticket Cards -->
 {% if tickets %}
     {% for t in tickets %}
-    <div class="card mb-3 {{ 'border-danger' if t['is_overdue'] or (t['asset_tag'] and repeat_assets.get(t['asset_tag'])) else '' }}">
+    <div class="card mb-3 {{ 'border-danger' if t['is_overdue'] or (t['asset_tag'] and repeat_assets.get(t['asset_tag'])) else ('border-info' if t['status'] == 'Pending Approval / Parts' else '') }}">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                 <div>
@@ -195,24 +679,68 @@
                     <span class="badge ms-2 {{ 'bg-danger' if t['priority'] == 'High' else ('bg-warning text-dark' if t['priority'] == 'Medium' else 'bg-secondary') }}">
                         {{ t['priority'] }}
                     </span>
-                    {% if t['is_overdue'] %}
-                    <span class="badge bg-danger ms-1">Overdue ({{ t['hours_open'] }}h)</span>
+
+                    <!-- SLA Status Badges -->
+                    {% if t['ack_status'] == 'Met' %}
+                    <span class="badge bg-success ms-1">Ack SLA Met ({{ t['ack_mins_taken'] }}m / {{ t['sla_rule']['ack_mins'] }}m)</span>
+                    {% elif t['ack_status'] == 'Breached' %}
+                    <span class="badge bg-warning text-dark ms-1">Ack Late ({{ t['ack_mins_taken'] }}m / {{ t['sla_rule']['ack_mins'] }}m)</span>
+                    {% elif t['ack_status'] == 'Overdue Ack' %}
+                    <span class="badge bg-danger ms-1">Ack Overdue (&gt;{{ t['sla_rule']['ack_mins'] }}m)</span>
+                    {% else %}
+                    <span class="badge bg-info text-dark ms-1">Ack Target: {{ t['sla_rule']['ack_mins'] }}m</span>
                     {% endif %}
+
+                    {% if t['status'] == 'Pending Approval / Parts' %}
+                    <span class="badge bg-info text-dark ms-1">SLA Paused — Awaiting {{ t['approval_dependency'] }} ({{ t['hold_hours'] }}h held)</span>
+                    {% elif t['hold_hours'] > 0 %}
+                    <span class="badge bg-light text-dark border ms-1">Verified Hold: {{ t['hold_hours'] }}h deducted</span>
+                    {% endif %}
+
+                    {% if t['is_overdue'] %}
+                    <span class="badge bg-danger ms-1">Net SLA Overdue ({{ t['hours_open'] }}h / {{ t['sla_rule']['res_hours'] }}h)</span>
+                    {% endif %}
+
+                    {% if t['logged_after_hours'] %}
+                    <span class="badge bg-secondary ms-1">After-Hours (Clock Paused Till 07:30)</span>
+                    {% endif %}
+
+                    {% if t['escalated_to'] %}
+                    <span class="badge ms-1" style="background-color: #EB7B00; color: #fff;">
+                        Escalated: {{ t['escalated_to'] }}
+                    </span>
+                    {% endif %}
+
                     {% if t['asset_tag'] and repeat_assets.get(t['asset_tag']) %}
                     <span class="badge ms-1" style="background-color: #68266C; color: #fff;">
                         Recurring Device ({{ repeat_assets[t['asset_tag']] }}x Tickets)
                     </span>
                     {% endif %}
                 </div>
-                <span class="badge {{ 'badge-ff-resolved' if t['status'] == 'Resolved' else ('badge-ff-progress' if t['status'] == 'In Progress' else 'badge-ff-open') }}">
-                    {{ t['status'] }}
-                </span>
+
+                <div class="d-flex align-items-center gap-2">
+                    {% if not t['acknowledged_at'] and t['status'] != 'Resolved' %}
+                    <form method="POST" action="{{ url_for('acknowledge_ticket', ticket_id=t['id']) }}" class="m-0">
+                        <button type="submit" class="btn btn-sm btn-outline-success fw-semibold">
+                            Acknowledge Now
+                        </button>
+                    </form>
+                    {% endif %}
+                    <span class="badge {{ 'badge-ff-resolved' if t['status'] == 'Resolved' else ('bg-info text-dark' if t['status'] == 'Pending Approval / Parts' else ('badge-ff-progress' if t['status'] == 'In Progress' else 'badge-ff-open')) }}">
+                        {{ t['status'] }}
+                    </span>
+                </div>
             </div>
 
             <div class="text-muted small mb-3">
                 <strong>{{ t['staff_name'] }}</strong> ({{ t['staff_email'] }}) • {{ t['department'] }} • <strong>{{ t['location'] }}</strong>
-                {% if t['asset_tag'] %} • Serial No: <strong>{{ t['asset_tag'] }}</strong>{% endif %}
-                <br>Logged: {{ t['created_at'] }} • Last Updated: {{ t['updated_at'] }}
+                {% if t['asset_tag'] %} • Asset/Serial: <strong>{{ t['asset_tag'] }}</strong>{% endif %}
+                <br>Logged: {{ t['created_at'] }}
+                {% if t['acknowledged_at'] %} • Acknowledged: <strong>{{ t['acknowledged_at'] }}</strong> ({{ t['acknowledged_by_name'] }}){% endif %}
+                • Net IT Working Time: <strong>{{ t['hours_open'] }}h</strong> (Gross: {{ t['gross_hours'] }}h | Held: {{ t['hold_hours'] }}h)
+                {% if t['handled_by_name'] %}
+                <br>Attended By: <strong>{{ t['handled_by_name'] }}</strong> (<code>{{ t['handled_by_email'] }}</code>)
+                {% endif %}
             </div>
 
             <!-- Initial Issue Description -->
@@ -223,13 +751,49 @@
 
             {% if t['attachment'] %}
             <div class="mb-3">
-                <small class="text-muted d-block mb-1 fw-semibold">Screenshot / Photo (click to enlarge):</small>
-                <a href="{{ url_for('static', filename='uploads/' + t['attachment']) }}" target="_blank">
-                    <img src="{{ url_for('static', filename='uploads/' + t['attachment']) }}"
-                         alt="Ticket Attachment"
-                         class="img-thumbnail"
-                         style="max-height: 150px; border-radius: 10px;">
+                <small class="text-muted d-block mb-1 fw-semibold">Staff Attachment (click to view):</small>
+                <a href="{{ url_for('static', filename='uploads/' + t['attachment']) }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                    View Staff Attachment ({{ t['attachment'] }})
                 </a>
+            </div>
+            {% endif %}
+
+            <!-- Proof-Backed Approval / Finance / Parts Delay Audit Box -->
+            {% if t['holds'] %}
+            <div class="mb-3 p-3 rounded-3 border" style="background-color: #f4f9ff; border-left: 4px solid #0dcaf0 !important;">
+                <div class="small fw-bold text-uppercase mb-2" style="color: #084298;">Verified External Approval / Finance / Parts Delay Audit Log</div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered bg-white small mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Approving Authority / Dependency</th>
+                                <th>Memo / Email / PO Proof Reference</th>
+                                <th>Paused</th>
+                                <th>Resumed</th>
+                                <th>Held (Working Mins)</th>
+                                <th>Proof File</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for h in t['holds'] %}
+                            <tr>
+                                <td class="fw-semibold">{{ h['dependency_type'] }}</td>
+                                <td>{{ h['reference_note'] }}</td>
+                                <td>{{ h['paused_at'] }} ({{ h['paused_by_name'] }})</td>
+                                <td>{{ h['resumed_at'] or 'Awaiting Approval' }}</td>
+                                <td>{{ h['working_mins_held'] if h['resumed_at'] else 'Active Hold' }}</td>
+                                <td>
+                                    {% if h['proof_file'] %}
+                                    <a href="{{ url_for('static', filename='uploads/' + h['proof_file']) }}" target="_blank" class="fw-semibold">View Proof</a>
+                                    {% else %}
+                                    <span class="text-muted">Ref Logged</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             </div>
             {% endif %}
 
@@ -243,9 +807,13 @@
                         <div class="d-flex justify-content-between align-items-center small mb-1">
                             <span>
                                 <strong>{{ m['sender_name'] }}</strong>
+                                {% if m['sender_email'] %}<span class="text-muted">({{ m['sender_email'] }})</span>{% endif %}
                                 <span class="badge bg-light text-dark border ms-1">{{ m['sender_role'] }}</span>
                                 {% if m['status_change'] %}
-                                <span class="badge bg-secondary ms-1">Status → {{ m['status_change'] }}</span>
+                                <span class="badge bg-secondary ms-1">Status &rarr; {{ m['status_change'] }}</span>
+                                {% endif %}
+                                {% if m['proof_file'] %}
+                                <a href="{{ url_for('static', filename='uploads/' + m['proof_file']) }}" target="_blank" class="badge bg-info text-dark text-decoration-none ms-1">Proof Attached</a>
                                 {% endif %}
                             </span>
                             <span class="text-muted">{{ m['created_at'] }}</span>
@@ -259,35 +827,83 @@
 
             <!-- Action Controls -->
             {% if t['status'] != 'Resolved' %}
-            <form method="POST" action="{{ url_for('update_ticket', ticket_id=t['id']) }}" class="row g-2 align-items-end pt-2 border-top">
-                <div class="col-md-2">
-                    <label class="form-label small fw-semibold mb-1">Status</label>
-                    <select name="status" class="form-select form-select-sm">
-                        <option value="Open" {{ 'selected' if t['status'] == 'Open' else '' }}>Open</option>
-                        <option value="In Progress" {{ 'selected' if t['status'] == 'In Progress' else '' }}>In Progress</option>
-                        <option value="Resolved">Resolved (Archive)</option>
-                    </select>
+            <form method="POST" action="{{ url_for('update_ticket', ticket_id=t['id']) }}" enctype="multipart/form-data" class="pt-2 border-top">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Status</label>
+                        <select name="status" class="form-select form-select-sm status-selector" data-hold-box="holdBox{{ t['id'] }}">
+                            <option value="Open" {{ 'selected' if t['status'] == 'Open' else '' }}>Open</option>
+                            <option value="In Progress" {{ 'selected' if t['status'] == 'In Progress' else '' }}>In Progress</option>
+                            <option value="Pending Approval / Parts" {{ 'selected' if t['status'] == 'Pending Approval / Parts' else '' }}>Pending Approval / Parts (Pause SLA)</option>
+                            <option value="Resolved">Resolved (Archive)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Asset / Serial No.</label>
+                        <input type="text" name="asset_tag" class="form-control form-control-sm" value="{{ t['asset_tag'] }}" placeholder="IDL-0001...">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Escalate To</label>
+                        <select name="escalated_to" class="form-select form-select-sm">
+                            <option value="" {{ 'selected' if not t['escalated_to'] else '' }}>-- None (Internal) --</option>
+                            <option value="IT Manager (Ikechukwu)" {{ 'selected' if t['escalated_to'] == 'IT Manager (Ikechukwu)' else '' }}>IT Manager (Ikechukwu)</option>
+                            <option value="Cybrosis (Odoo Partner)" {{ 'selected' if t['escalated_to'] == 'Cybrosis (Odoo Partner)' else '' }}>Cybrosis (Odoo Partner)</option>
+                            <option value="GO54 / WhoGoHost" {{ 'selected' if t['escalated_to'] == 'GO54 / WhoGoHost' else '' }}>GO54 / WhoGoHost</option>
+                            <option value="ISP / Network Provider" {{ 'selected' if t['escalated_to'] == 'ISP / Network Provider' else '' }}>ISP / Network Provider</option>
+                            <option value="Hardware Repair Vendor" {{ 'selected' if t['escalated_to'] == 'Hardware Repair Vendor' else '' }}>Hardware Repair Vendor</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Issue Scope</label>
+                        <select name="is_routine" class="form-select form-select-sm">
+                            <option value="1" {{ 'selected' if t.get('is_routine', 1) == 1 else '' }}>Routine (In SLA)</option>
+                            <option value="0" {{ 'selected' if t.get('is_routine', 1) == 0 else '' }}>Approval / Parts Dep</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small fw-semibold mb-1">Update / Action Note *</label>
+                        <input type="text" name="resolution_notes" class="form-control form-control-sm" placeholder="Diagnosis or fix..." required>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-sm btn-ff-primary w-100">Post Update</button>
+                    </div>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold mb-1">Device Serial No.</label>
-                    <input type="text" name="asset_tag" class="form-control form-control-sm" value="{{ t['asset_tag'] }}" placeholder="Log serial no...">
-                </div>
-                <div class="col-md-5">
-                    <label class="form-label small fw-semibold mb-1">Reply / Update Note (visible to staff & emailed)</label>
-                    <input type="text" name="resolution_notes" class="form-control form-control-sm" placeholder="Write update or resolution note..." required>
-                </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-sm btn-ff-primary w-100">Post Update</button>
+
+                <!-- Mandatory Proof Panel (Revealed when Pending Approval / Parts is selected) -->
+                <div id="holdBox{{ t['id'] }}" class="row g-2 mt-2 p-2 rounded border bg-light {{ '' if t['status'] == 'Pending Approval / Parts' else 'd-none' }}">
+                    <div class="col-12 small fw-bold" style="color: #084298;">
+                        Required Audit Proof for Approval / Finance / Parts SLA Pause:
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Approving Authority / Dependency *</label>
+                        <select name="approval_dependency" class="form-select form-select-sm">
+                            <option value="">-- Select Dependency --</option>
+                            {% for dep in approval_dependencies %}
+                            <option value="{{ dep }}" {{ 'selected' if t['approval_dependency'] == dep else '' }}>{{ dep }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Memo / Email Subject / PO Reference *</label>
+                        <input type="text" name="approval_ref" class="form-control form-control-sm" value="{{ t['approval_ref'] }}" placeholder="e.g. Memo #FIN-2026-14 sent to Finance">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold mb-1">Upload Proof (Email Screenshot / Memo / Quote PDF)</label>
+                        <input type="file" name="approval_proof" class="form-control form-control-sm" accept=".png,.jpg,.jpeg,.webp,.pdf">
+                    </div>
                 </div>
             </form>
             {% else %}
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
                 <span class="small text-success fw-semibold">
-                    Resolved on {{ t['resolved_at'] or t['updated_at'] }} • Archived from Active Queue
+                    Resolved on {{ t['resolved_at'] or t['updated_at'] }}
+                    {% if t['res_hours_taken'] is not none %} • Net IT Time: {{ t['res_hours_taken'] }} working hrs ({{ t['res_status'] }}){% endif %}
                 </span>
                 <form method="POST" action="{{ url_for('update_ticket', ticket_id=t['id']) }}" class="d-flex gap-2 m-0">
                     <input type="hidden" name="status" value="In Progress">
                     <input type="hidden" name="asset_tag" value="{{ t['asset_tag'] }}">
+                    <input type="hidden" name="escalated_to" value="{{ t['escalated_to'] }}">
+                    <input type="hidden" name="is_routine" value="{{ t.get('is_routine', 1) }}">
                     <input type="text" name="resolution_notes" class="form-control form-control-sm" placeholder="Reason for reopening..." style="width: 220px;" required>
                     <button type="submit" class="btn btn-sm btn-outline-warning">Reopen Ticket</button>
                 </form>
@@ -308,4 +924,28 @@
         </p>
     </div>
 {% endif %}
+
+<script>
+document.querySelectorAll('.toggle-pw').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        const input = document.getElementById(this.getAttribute('data-target'));
+        if (!input) return;
+        const isHidden = input.type === 'password';
+        input.type = isHidden ? 'text' : 'password';
+        this.textContent = isHidden ? 'Hide' : 'Show';
+    });
+});
+
+document.querySelectorAll('.status-selector').forEach(function(sel) {
+    sel.addEventListener('change', function() {
+        const box = document.getElementById(this.getAttribute('data-hold-box'));
+        if (!box) return;
+        if (this.value === 'Pending Approval / Parts') {
+            box.classList.remove('d-none');
+        } else {
+            box.classList.add('d-none');
+        }
+    });
+});
+</script>
 {% endblock %}

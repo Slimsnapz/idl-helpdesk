@@ -55,9 +55,9 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">
-                                Device Serial No. <span class="text-muted fw-normal">(Optional)</span>
+                                Asset Tag / Serial No. <span class="text-muted fw-normal">(Optional)</span>
                             </label>
-                            <input type="text" name="asset_tag" class="form-control" placeholder="e.g. 5CD1234XYZ">
+                            <input type="text" name="asset_tag" class="form-control" placeholder="e.g. IDL-0001 or 5CD1234XYZ">
                             <div class="form-text">
                                 <a href="#serialHelp" data-bs-toggle="collapse" class="text-decoration-none fw-semibold" style="color: #398897;">
                                     Not sure where to find it?
@@ -65,7 +65,9 @@
                             </div>
                             <div class="collapse mt-1" id="serialHelp">
                                 <div class="p-2 rounded small bg-light border text-muted">
-                                    <strong>Chromebook:</strong> Press <strong>Alt + V</strong> on the sign-in screen to see your Serial Number, or check the barcode sticker underneath your laptop/printer. (On Windows, press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>.) Leave blank if your device won't turn on.
+                                    <strong>Asset Tag:</strong> Check the <code>IDL-XXXX</code> sticker on your device.<br>
+                                    <strong>Chromebook:</strong> Press <strong>Alt + V</strong> on the sign-in screen.<br>
+                                    <strong>Windows:</strong> Press <strong>Win + R</strong>, type <code>cmd</code>, and run <code>wmic bios get serialnumber</code>.
                                 </div>
                             </div>
                         </div>
@@ -73,12 +75,9 @@
                         <div class="col-md-4">
                             <label class="form-label fw-semibold">Issue Category *</label>
                             <select name="category" class="form-select" required>
-                                <option value="Laptop / Desktop Hardware">Laptop / Desktop Hardware</option>
-                                <option value="Network / Internet / Wi-Fi">Network / Internet / Wi-Fi</option>
-                                <option value="Software / ERP / Email">Software / ERP / Email</option>
-                                <option value="Printer / Scanner">Printer / Scanner</option>
-                                <option value="Access / Password Reset">Access / Password Reset</option>
-                                <option value="Other">Other</option>
+                                {% for cat in categories %}
+                                <option value="{{ cat }}">{{ cat }}</option>
+                                {% endfor %}
                             </select>
                         </div>
 
@@ -94,7 +93,7 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold">What Happened? *</label>
-                        <textarea name="description" class="form-control" rows="4" placeholder="Share any error messages or details so we can solve it faster..." required></textarea>
+                        <textarea name="description" class="form-control" rows="4" placeholder="Share any error messages, Odoo module names, or onboarding/offboarding details..." required></textarea>
                     </div>
 
                     <div class="mb-4">

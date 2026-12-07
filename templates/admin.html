@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="row g-3">
-    <!-- Left Navigation Rail (ManageEngine ServiceDesk Plus Inspired) -->
+    <!-- Left Navigation Rail -->
     <div class="col-lg-3 col-xl-2">
         <div class="me-sidebar sticky-top" style="top: 74px;">
             <div class="px-2 pb-2 mb-2 border-bottom">
@@ -60,64 +60,64 @@
         <!-- Top Header & Super Admin Audit Export Bar -->
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
-                <h4 class="fw-bold mb-0" style="color: #398897;">IT Command Center</h4>
+                <h4 class="fw-bold mb-0" style="color: #398897;">IDL IT Command Center</h4>
                 <div class="small text-muted">Working Hours SLA Engine: Mon–Fri, 07:30 AM – 04:00 PM</div>
             </div>
             {% if is_super_admin %}
             <form method="GET" action="{{ url_for('export_pmc_pack') }}" class="d-flex flex-wrap gap-2 m-0 bg-white p-2 rounded-3 border shadow-sm">
                 <select name="handler" class="form-select form-select-sm" style="width: auto;">
-                    <option value="All">Audit Report: All IT Personnel</option>
+                    <option value="All">Audit Scope: All IT Personnel</option>
                     {% for ag in it_agents %}
-                    <option value="{{ ag['email'] }}">Audit Report: {{ ag['name'] }}</option>
+                    <option value="{{ ag['email'] }}">Audit Scope: {{ ag['name'] }}</option>
                     {% endfor %}
                 </select>
                 <button type="submit" class="btn btn-sm btn-ff-green">
-                    <i class="bi bi-download me-1"></i>Download Appraisal &amp; Audit Pack
+                    <i class="bi bi-download me-1"></i>Download IT Audit Report
                 </button>
             </form>
             {% endif %}
         </div>
 
-        <!-- Super Admin Live PMC Performance Strip -->
+        <!-- Super Admin Live IT SLA & Operations Summary Strip -->
         {% if is_super_admin %}
         <div class="card p-3 mb-3" style="border-left: 4px solid #56AF00;">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
-                <span class="small fw-bold text-uppercase" style="color: #398897;"><i class="bi bi-graph-up-arrow me-1"></i>Live SLA &amp; Appraisal Compliance (Net of Verified Approval Holds)</span>
+                <span class="small fw-bold text-uppercase" style="color: #398897;"><i class="bi bi-graph-up-arrow me-1"></i>Departmental SLA &amp; Operations Metrics (Net of Verified Approval Holds)</span>
                 <span class="badge bg-light text-dark border">Net Avg Resolution: {{ stats['avg_resolution'] }}</span>
             </div>
             <div class="row g-2 text-center">
                 <div class="col-6 col-md-2">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border" style="background-color: #E9FCFF; border-color: #BCE7EE !important;">
                         <div class="text-muted" style="font-size: 0.7rem;">Ack SLA (&ge;90%)</div>
                         <div class="fs-5 fw-bold {{ 'text-success' if stats['ack_compliance_pct'] >= 90 else 'text-danger' }}">{{ stats['ack_compliance_pct'] }}%</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border" style="background-color: #EFFCE3; border-color: #C8EDA6 !important;">
                         <div class="text-muted" style="font-size: 0.7rem;">Routine Resolve (&ge;85%)</div>
                         <div class="fs-5 fw-bold {{ 'text-success' if stats['res_compliance_pct'] >= 85 else 'text-danger' }}">{{ stats['res_compliance_pct'] }}%</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border" style="background-color: #E9FCFF; border-color: #BCE7EE !important;">
                         <div class="text-muted" style="font-size: 0.7rem;">Net / Web 30m (&ge;90%)</div>
                         <div class="fs-5 fw-bold {{ 'text-success' if stats['net_web_pct'] >= 90 else 'text-danger' }}">{{ stats['net_web_pct'] }}%</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border" style="background-color: #F6EAF7; border-color: #E2C1E4 !important;">
                         <div class="text-muted" style="font-size: 0.7rem;">Odoo 1h Ack (&ge;90%)</div>
                         <div class="fs-5 fw-bold {{ 'text-success' if stats['odoo_pct'] >= 90 else 'text-danger' }}">{{ stats['odoo_pct'] }}%</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border" style="background-color: #FFF3E5; border-color: #FCD7AD !important;">
                         <div class="text-muted" style="font-size: 0.7rem;">Monthly PM (&ge;95%)</div>
                         <div class="fs-5 fw-bold {{ 'text-success' if stats['pm_completion_pct'] >= 95 else 'text-warning' }}">{{ stats['pm_completion_pct'] }}%</div>
                     </div>
                 </div>
                 <div class="col-6 col-md-2">
-                    <div class="p-2 rounded bg-light border">
+                    <div class="p-2 rounded border" style="background-color: #EFFCE3; border-color: #C8EDA6 !important;">
                         <div class="text-muted" style="font-size: 0.7rem;">1-Day Docs (100%)</div>
                         <div class="fs-5 fw-bold {{ 'text-success' if stats['doc_compliance_pct'] >= 95 else 'text-warning' }}">{{ stats['doc_compliance_pct'] }}%</div>
                     </div>
@@ -130,42 +130,72 @@
         <div class="tab-content">
             <!-- PANE 1: HELPDESK QUEUE & ANALYTICS -->
             <div class="tab-pane fade show active" id="paneQueue">
-                <!-- KPI Accent Tiles -->
+                <!-- Brand-Colored KPI Cards -->
                 <div class="row g-2 mb-3">
                     <div class="col-6 col-md-2">
-                        <div class="kpi-tile" style="--accent: #398897;">
-                            <div class="small text-muted">Active Queue</div>
-                            <div class="fs-4 fw-bold" style="color: #398897;">{{ stats['active'] }}</div>
+                        <div class="kpi-tile kpi-teal h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small fw-semibold text-muted">Active Queue</div>
+                                    <div class="fs-3 fw-bold mt-1" style="color: #398897;">{{ stats['active'] }}</div>
+                                </div>
+                                <span class="kpi-icon-badge"><i class="bi bi-layers-fill"></i></span>
+                            </div>
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <div class="kpi-tile" style="--accent: #E02674;">
-                            <div class="small text-muted">Open</div>
-                            <div class="fs-4 fw-bold text-danger">{{ stats['open'] }}</div>
+                        <div class="kpi-tile kpi-crimson h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small fw-semibold text-muted">Open</div>
+                                    <div class="fs-3 fw-bold mt-1" style="color: #E02674;">{{ stats['open'] }}</div>
+                                </div>
+                                <span class="kpi-icon-badge"><i class="bi bi-exclamation-circle-fill"></i></span>
+                            </div>
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <div class="kpi-tile" style="--accent: #EB7B00;">
-                            <div class="small text-muted">In Progress</div>
-                            <div class="fs-4 fw-bold text-warning">{{ stats['in_progress'] }}</div>
+                        <div class="kpi-tile kpi-amber h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small fw-semibold text-muted">In Progress</div>
+                                    <div class="fs-3 fw-bold mt-1" style="color: #EB7B00;">{{ stats['in_progress'] }}</div>
+                                </div>
+                                <span class="kpi-icon-badge"><i class="bi bi-tools"></i></span>
+                            </div>
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <div class="kpi-tile" style="--accent: #0284C7;">
-                            <div class="small text-muted">Awaiting Approval</div>
-                            <div class="fs-4 fw-bold text-info">{{ stats['on_hold'] }}</div>
+                        <div class="kpi-tile kpi-plum h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small fw-semibold text-muted">On Hold</div>
+                                    <div class="fs-3 fw-bold mt-1" style="color: #68266C;">{{ stats['on_hold'] }}</div>
+                                </div>
+                                <span class="kpi-icon-badge"><i class="bi bi-pause-circle-fill"></i></span>
+                            </div>
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <div class="kpi-tile" style="--accent: #DC2626;">
-                            <div class="small text-muted">Overdue SLA</div>
-                            <div class="fs-4 fw-bold text-danger">{{ stats['overdue'] }}</div>
+                        <div class="kpi-tile kpi-crimson h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small fw-semibold text-muted">Overdue SLA</div>
+                                    <div class="fs-3 fw-bold mt-1 text-danger">{{ stats['overdue'] }}</div>
+                                </div>
+                                <span class="kpi-icon-badge"><i class="bi bi-alarm-fill"></i></span>
+                            </div>
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <div class="kpi-tile" style="--accent: #56AF00;">
-                            <div class="small text-muted">Resolved</div>
-                            <div class="fs-4 fw-bold text-success">{{ stats['resolved'] }}</div>
+                        <div class="kpi-tile kpi-green h-100">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="small fw-semibold text-muted">Resolved</div>
+                                    <div class="fs-3 fw-bold mt-1" style="color: #56AF00;">{{ stats['resolved'] }}</div>
+                                </div>
+                                <span class="kpi-icon-badge"><i class="bi bi-check-circle-fill"></i></span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -235,6 +265,10 @@
                             <select name="location" class="form-select form-select-sm" style="width: auto;">
                                 <option value="All">All Locations</option>
                                 {% for loc in locations %}<option value="{{ loc }}" {{ 'selected' if location_filter == loc else '' }}>{{ loc }}</option>{% endfor %}
+                            </select>
+                            <select name="department" class="form-select form-select-sm" style="width: auto;">
+                                <option value="All">All Departments</option>
+                                {% for dept in departments %}<option value="{{ dept }}" {{ 'selected' if department_filter == dept else '' }}>{{ dept }}</option>{% endfor %}
                             </select>
                             <select name="category" class="form-select form-select-sm" style="width: auto;">
                                 <option value="All">All Categories</option>
@@ -471,13 +505,19 @@
                             <label class="form-label small fw-semibold mb-1">Ticket Ref</label>
                             <input type="text" name="ticket_code" class="form-control form-control-sm" placeholder="IDL-1004">
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label small fw-semibold mb-1">Issue &amp; Agreed Action *</label>
                             <input type="text" name="issue_summary" class="form-control form-control-sm" required>
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-semibold mb-1">Target Date *</label>
                             <input type="date" name="target_date" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-md-1">
+                            <div class="form-check small mb-1">
+                                <input class="form-check-input" type="checkbox" name="escalated_to_manager" value="1" id="escMgrCheck" checked>
+                                <label class="form-check-label" for="escMgrCheck">CC IT Mgr</label>
+                            </div>
                         </div>
                         <div class="col-md-2">
                             <button type="submit" class="btn btn-sm btn-ff-primary w-100">Log Issue</button>
@@ -501,6 +541,7 @@
                                         {% if v['status'] == 'Open' %}
                                         <form method="POST" action="{{ url_for('update_vendor_issue', issue_id=v['id']) }}" class="d-flex gap-1 m-0">
                                             <button type="submit" name="action" value="followup" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;">Follow-Up</button>
+                                            <button type="submit" name="action" value="escalate" class="btn btn-sm btn-outline-warning py-0 px-2" style="font-size: 0.74rem;">Escalate</button>
                                             <button type="submit" name="action" value="resolve" class="btn btn-sm btn-outline-success py-0 px-2" style="font-size: 0.74rem;">Close</button>
                                         </form>
                                         {% else %}Closed{% endif %}

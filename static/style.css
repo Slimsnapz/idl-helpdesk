@@ -155,7 +155,7 @@ body {
     color: #ffffff;
 }
 
-/* ManageEngine-Inspired Left Sidebar & KPI Metric Strips */
+/* ManageEngine-Inspired Left Sidebar */
 .me-sidebar {
     background: #ffffff;
     border: 1px solid var(--card-border);
@@ -189,22 +189,56 @@ body {
     border-left: 3px solid var(--idl-teal);
 }
 
+/* Vibrant Brand-Matched KPI Cards */
 .kpi-tile {
-    border: 1px solid var(--card-border);
-    border-radius: 10px;
-    background: #ffffff;
+    border: 1.5px solid var(--tile-border, var(--card-border));
+    border-top: 4px solid var(--accent, var(--idl-teal));
+    border-radius: 12px;
+    background: var(--tile-bg, #ffffff);
     padding: 14px 16px;
-    position: relative;
-    overflow: hidden;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
-.kpi-tile::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
+.kpi-tile:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(15, 23, 42, 0.06);
+}
+.kpi-icon-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
     background-color: var(--accent, var(--idl-teal));
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.kpi-teal {
+    --accent: #398897;
+    --tile-bg: linear-gradient(145deg, #E9FCFF 0%, #ffffff 85%);
+    --tile-border: #BCE7EE;
+}
+.kpi-crimson {
+    --accent: #E02674;
+    --tile-bg: linear-gradient(145deg, #FDE8F1 0%, #ffffff 85%);
+    --tile-border: #F7C1D8;
+}
+.kpi-amber {
+    --accent: #EB7B00;
+    --tile-bg: linear-gradient(145deg, #FFF3E5 0%, #ffffff 85%);
+    --tile-border: #FCD7AD;
+}
+.kpi-plum {
+    --accent: #68266C;
+    --tile-bg: linear-gradient(145deg, #F6EAF7 0%, #ffffff 85%);
+    --tile-border: #E2C1E4;
+}
+.kpi-green {
+    --accent: #56AF00;
+    --tile-bg: linear-gradient(145deg, #EFFCE3 0%, #ffffff 85%);
+    --tile-border: #C8EDA6;
 }
 
 .agent-avatar {

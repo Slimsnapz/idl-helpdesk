@@ -130,69 +130,75 @@
         <div class="tab-content">
             <!-- PANE 1: HELPDESK QUEUE & ANALYTICS -->
             <div class="tab-pane fade show active" id="paneQueue">
-                <!-- Brand-Colored KPI Cards -->
-                <div class="row g-2 mb-3">
-                    <div class="col-6 col-md-2">
+                <!-- Larger Brand-Colored KPI Cards -->
+                <div class="row g-3 mb-4">
+                    <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-teal h-100">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="small fw-semibold text-muted">Active Queue</div>
-                                    <div class="fs-3 fw-bold mt-1" style="color: #398897;">{{ stats['active'] }}</div>
+                                    <div class="kpi-label">Active Queue</div>
+                                    <div class="kpi-value mt-1" style="color: #398897;">{{ stats['active'] }}</div>
+                                    <div class="kpi-subtext">Total open, in-progress &amp; on-hold tickets</div>
                                 </div>
                                 <span class="kpi-icon-badge"><i class="bi bi-layers-fill"></i></span>
                             </div>
                         </div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-crimson h-100">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="small fw-semibold text-muted">Open</div>
-                                    <div class="fs-3 fw-bold mt-1" style="color: #E02674;">{{ stats['open'] }}</div>
+                                    <div class="kpi-label">Open / Unassigned</div>
+                                    <div class="kpi-value mt-1" style="color: #E02674;">{{ stats['open'] }}</div>
+                                    <div class="kpi-subtext">Awaiting initial acknowledgement</div>
                                 </div>
                                 <span class="kpi-icon-badge"><i class="bi bi-exclamation-circle-fill"></i></span>
                             </div>
                         </div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-amber h-100">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="small fw-semibold text-muted">In Progress</div>
-                                    <div class="fs-3 fw-bold mt-1" style="color: #EB7B00;">{{ stats['in_progress'] }}</div>
+                                    <div class="kpi-label">In Progress</div>
+                                    <div class="kpi-value mt-1" style="color: #EB7B00;">{{ stats['in_progress'] }}</div>
+                                    <div class="kpi-subtext">Actively being diagnosed or resolved</div>
                                 </div>
                                 <span class="kpi-icon-badge"><i class="bi bi-tools"></i></span>
                             </div>
                         </div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-plum h-100">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="small fw-semibold text-muted">On Hold</div>
-                                    <div class="fs-3 fw-bold mt-1" style="color: #68266C;">{{ stats['on_hold'] }}</div>
+                                    <div class="kpi-label">On Hold (Approval / Parts)</div>
+                                    <div class="kpi-value mt-1" style="color: #68266C;">{{ stats['on_hold'] }}</div>
+                                    <div class="kpi-subtext">SLA timer paused with verified proof</div>
                                 </div>
                                 <span class="kpi-icon-badge"><i class="bi bi-pause-circle-fill"></i></span>
                             </div>
                         </div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-crimson h-100">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="small fw-semibold text-muted">Overdue SLA</div>
-                                    <div class="fs-3 fw-bold mt-1 text-danger">{{ stats['overdue'] }}</div>
+                                    <div class="kpi-label">Overdue Net SLA</div>
+                                    <div class="kpi-value mt-1 text-danger">{{ stats['overdue'] }}</div>
+                                    <div class="kpi-subtext">Exceeded working-hours target</div>
                                 </div>
                                 <span class="kpi-icon-badge"><i class="bi bi-alarm-fill"></i></span>
                             </div>
                         </div>
                     </div>
-                    <div class="col-6 col-md-2">
+                    <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-green h-100">
-                            <div class="d-flex justify-content-between align-items-start">
+                            <div class="d-flex justify-content-between align-items-center">
                                 <div>
-                                    <div class="small fw-semibold text-muted">Resolved</div>
-                                    <div class="fs-3 fw-bold mt-1" style="color: #56AF00;">{{ stats['resolved'] }}</div>
+                                    <div class="kpi-label">Resolved Archive</div>
+                                    <div class="kpi-value mt-1" style="color: #56AF00;">{{ stats['resolved'] }}</div>
+                                    <div class="kpi-subtext">Completed &amp; documented tickets</div>
                                 </div>
                                 <span class="kpi-icon-badge"><i class="bi bi-check-circle-fill"></i></span>
                             </div>

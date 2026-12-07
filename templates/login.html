@@ -1,19 +1,79 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6 col-lg-5">
-        <div class="card shadow-sm">
-            <div class="card-header card-header-ff py-3 px-4">
-                <h5 class="mb-1">IDL IT Helpdesk Portal</h5>
-                <small class="opacity-75">Integrated Dairies Limited • Working Hours: Mon – Fri, 7:30 AM – 4:00 PM</small>
+<div class="row justify-content-center align-items-center g-4 py-lg-3">
+    <!-- Left Responsive Hero Panel with Floating Animated Icons -->
+    <div class="col-lg-6 col-xl-5">
+        <div class="login-hero-panel shadow-sm h-100 d-flex flex-column justify-content-between">
+            <div class="hero-bg-orb" style="width: 240px; height: 240px; top: -60px; right: -50px;"></div>
+            <div class="hero-bg-orb" style="width: 180px; height: 180px; bottom: -40px; left: -30px;"></div>
+
+            <div>
+                <div class="d-flex align-items-center gap-3 mb-4">
+                    <div class="bg-white p-2 rounded-3 shadow-sm">
+                        <img src="{{ url_for('static', filename='logo.png') }}" alt="IDL Logo" style="height: 42px; width: auto;">
+                    </div>
+                    <div>
+                        <span class="badge text-uppercase fw-bold px-2 py-1" style="background-color: #56AF00; color: #fff; font-size: 0.7rem;">Integrated Dairies Limited</span>
+                        <h4 class="fw-bold mb-0 mt-1">Enterprise IT Service Desk</h4>
+                    </div>
+                </div>
+
+                <p class="opacity-90 mb-4" style="font-size: 0.96rem; line-height: 1.6;">
+                    Fast, transparent technical support across all IDL branches—connecting hardware, network, Odoo ERP, and cloud productivity requests directly to our IT engineering team.
+                </p>
+
+                <!-- Floating Animated Feature Badges -->
+                <div class="d-flex flex-column gap-3 mb-4">
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="floating-icon-badge"><i class="bi bi-laptop"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Smart Device &amp; Asset Linking</div>
+                            <div class="opacity-75" style="font-size: 0.78rem;">Automatically matches your assigned laptop, phone, or printer.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="floating-icon-badge delay-1"><i class="bi bi-lightning-charge-fill"></i></span>
+                        <div>
+                            <div class="fw-semibold small">Real-Time Ticket Tracking &amp; Updates</div>
+                            <div class="opacity-75" style="font-size: 0.78rem;">Live status updates, engineer notes, and email notifications.</div>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="floating-icon-badge delay-2"><i class="bi bi-shield-check"></i></span>
+                        <div>
+                            <div class="fw-semibold small">All 5 IDL Branches Connected</div>
+                            <div class="opacity-75" style="font-size: 0.78rem;">Jos Head Office • Vom • Abuja Maitama • Gwagwalada • Lagos Ajuwon</div>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="card-body p-4">
-                <ul class="nav nav-tabs mb-3" role="tablist">
+
+            <div class="pt-3 border-top border-white border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2 small opacity-90">
+                <span><i class="bi bi-clock-history me-1"></i>Mon – Fri, 7:30 AM – 4:00 PM</span>
+                <span><i class="bi bi-headset me-1"></i>itdepartment@idlgroup.com.ng</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Responsive Sign In / Self-Service Registration Card -->
+    <div class="col-lg-6 col-xl-5">
+        <div class="card shadow-sm">
+            <div class="card-body p-4 p-md-5">
+                <div class="mb-3">
+                    <h5 class="fw-bold mb-1" style="color: #398897;">Welcome Back</h5>
+                    <p class="text-muted small mb-0">Sign in to log or track an IT request, or create your staff account if it's your first visit.</p>
+                </div>
+
+                <ul class="nav nav-pills nav-fill bg-light p-1 rounded-3 mb-4" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#signInTab" type="button">Sign In</button>
+                        <button class="nav-link active fw-semibold small py-2" data-bs-toggle="tab" data-bs-target="#signInTab" type="button">
+                            <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
+                        </button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#registerTab" type="button">New Staff Registration</button>
+                        <button class="nav-link fw-semibold small py-2" data-bs-toggle="tab" data-bs-target="#registerTab" type="button">
+                            <i class="bi bi-person-plus me-1"></i>First-Time Sign Up
+                        </button>
                     </li>
                 </ul>
 
@@ -22,12 +82,16 @@
                     <div class="tab-pane fade show active" id="signInTab">
                         <form method="POST" action="{{ url_for('login') }}">
                             <div class="mb-3">
-                                <label class="form-label fw-semibold">Registered Email Address *</label>
-                                <input type="email" name="email" class="form-control" placeholder="Use your assigned work email (e.g. name@idlgroup.com.ng)" required>
+                                <label class="form-label small fw-semibold">Registered Email Address *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-envelope text-muted"></i></span>
+                                    <input type="email" name="email" class="form-control" placeholder="Use your assigned work email (e.g. name@idlgroup.com.ng)" required>
+                                </div>
                             </div>
                             <div class="mb-2">
-                                <label class="form-label fw-semibold">Password *</label>
+                                <label class="form-label small fw-semibold">Password *</label>
                                 <div class="input-group">
+                                    <span class="input-group-text bg-light"><i class="bi bi-lock text-muted"></i></span>
                                     <input type="password" name="password" id="loginPassword" class="form-control" placeholder="Enter your password" required>
                                     <button type="button" class="btn btn-outline-secondary toggle-pw" data-target="loginPassword">Show</button>
                                 </div>
@@ -37,7 +101,9 @@
                                     Forgot Password?
                                 </a>
                             </div>
-                            <button type="submit" class="btn btn-ff-primary w-100 py-2 fw-semibold">Sign In</button>
+                            <button type="submit" class="btn btn-ff-primary w-100 py-2 fw-semibold">
+                                Sign In to Service Desk <i class="bi bi-arrow-right ms-1"></i>
+                            </button>
                         </form>
                     </div>
 
@@ -95,7 +161,9 @@
                                     <button type="button" class="btn btn-outline-secondary toggle-pw" data-target="regPassword">Show</button>
                                 </div>
                             </div>
-                            <button type="submit" class="btn btn-ff-green w-100 py-2 fw-semibold">Create Staff Account</button>
+                            <button type="submit" class="btn btn-ff-green w-100 py-2 fw-semibold">
+                                Create Staff Account <i class="bi bi-check2-circle ms-1"></i>
+                            </button>
                         </form>
                     </div>
                 </div>

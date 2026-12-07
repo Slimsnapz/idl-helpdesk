@@ -4,13 +4,29 @@
     <!-- Left / Main Self-Service Form -->
     <div class="col-lg-8">
 
+        <!-- Staff Welcome Hero Banner -->
+        <div class="staff-hero-banner shadow-sm mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <span class="badge text-uppercase fw-bold mb-2" style="background-color: #56AF00; color: #fff; font-size: 0.7rem;">IDL Employee Self-Service</span>
+                    <h4 class="fw-bold mb-1">Hi {{ staff_user['name'] }}, how can IT help you today?</h4>
+                    <p class="mb-0 small opacity-90">Select a category below and submit your request—we'll keep you updated every step of the way.</p>
+                </div>
+                <div class="d-flex gap-2">
+                    <a href="{{ url_for('track') }}" class="btn btn-sm btn-light fw-semibold px-3 py-2" style="color: #398897;">
+                        <i class="bi bi-search me-1"></i>Track Existing Ticket
+                    </a>
+                </div>
+            </div>
+        </div>
+
         {% if submitted_code %}
-        <div class="alert alert-success border-0 shadow-sm p-4 mb-4" style="border-radius: 12px; border-left: 5px solid #56AF00 !important;">
+        <div class="alert alert-success border-0 shadow-sm p-4 mb-4" style="border-radius: 14px; border-left: 5px solid #56AF00 !important;">
             <div class="d-flex align-items-start gap-3">
-                <i class="bi bi-check-circle-fill fs-3 text-success"></i>
+                <i class="bi bi-check-circle-fill fs-2 text-success"></i>
                 <div>
                     <h5 class="fw-bold mb-1">Ticket {{ submitted_code }} Logged Successfully!</h5>
-                    <p class="mb-2 small">Our IT Support team has been notified and will attend to your request during working hours (Mon–Fri, 07:30–16:00).</p>
+                    <p class="mb-2 small">Our IT Support team has received your request and will respond during working hours (Mon–Fri, 07:30–16:00).</p>
                     {% if submitted_after_hours %}
                     <div class="p-2 rounded bg-white border small text-dark mb-2">
                         <i class="bi bi-moon-stars me-1 text-primary"></i>
@@ -26,23 +42,13 @@
         {% endif %}
 
         <div class="card">
-            <div class="card-header card-header-ff py-3 px-4">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div>
-                        <h5 class="mb-0 fw-bold">Submit an IT Support Request</h5>
-                        <small class="opacity-75">Choose a category below, select your device (if applicable), and describe the issue.</small>
-                    </div>
-                    <span class="badge bg-white text-dark fw-semibold px-3 py-2">
-                        <i class="bi bi-person-check-fill me-1" style="color: #56AF00;"></i>{{ staff_user['name'] }}
-                    </span>
-                </div>
-            </div>
-
-            <div class="card-body p-4">
+            <div class="card-body p-4 p-md-4">
                 <form method="POST" enctype="multipart/form-data">
                     <!-- Step 1: Desk365-Style Visual Category Tiles -->
                     <div class="mb-4">
-                        <label class="form-label fw-semibold mb-2">1. What do you need help with? *</label>
+                        <label class="form-label fw-bold mb-2" style="color: #398897;">
+                            <span class="badge rounded-pill me-1" style="background-color: #398897;">1</span> Select Issue Category *
+                        </label>
                         <input type="hidden" name="category" id="selectedCategoryInput" value="{{ categories[0] }}" required>
 
                         {% set icon_map = {
@@ -70,6 +76,12 @@
                     </div>
 
                     <!-- Step 2: Branch, Department & Device Selection -->
+                    <div class="mb-2">
+                        <label class="form-label fw-bold mb-2" style="color: #398897;">
+                            <span class="badge rounded-pill me-1" style="background-color: #398897;">2</span> Location &amp; Affected Device
+                        </label>
+                    </div>
+
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold">Branch / Location *</label>
@@ -89,7 +101,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-3 mb-3">
+                    <div class="row g-3 mb-4">
                         <div class="col-md-8">
                             <label class="form-label small fw-semibold">Affected Device (Snipe-IT Auto-Lookup) *</label>
                             <select name="selected_device" id="deviceSelector" class="form-select">
@@ -116,8 +128,14 @@
                     </div>
 
                     <!-- Step 3: Description & Attachment -->
+                    <div class="mb-2">
+                        <label class="form-label fw-bold mb-2" style="color: #398897;">
+                            <span class="badge rounded-pill me-1" style="background-color: #398897;">3</span> Issue Details &amp; Attachment
+                        </label>
+                    </div>
+
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Describe the Issue *</label>
+                        <label class="form-label small fw-semibold">Describe What Happened *</label>
                         <textarea name="description" class="form-control" rows="4" placeholder="Include error messages, Odoo module, Google Sheet link/name, or steps to reproduce..." required></textarea>
                     </div>
 
@@ -127,8 +145,8 @@
                         <div class="form-text">Supports PNG, JPG, WEBP, or PDF up to 5 MB.</div>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center pt-2 border-top">
-                        <span class="small text-muted">Submitting as <code>{{ staff_user['email'] }}</code></span>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+                        <span class="small text-muted">Authenticated as <code>{{ staff_user['email'] }}</code></span>
                         <button type="submit" class="btn btn-ff-primary px-4 py-2">
                             <i class="bi bi-send-fill me-1"></i>Submit Support Ticket
                         </button>
@@ -138,11 +156,11 @@
         </div>
     </div>
 
-    <!-- Right Sidebar: Staff Profile & Recent Tickets -->
+    <!-- Right Sidebar: Staff Profile, Quick Tips & Recent Tickets -->
     <div class="col-lg-4">
-        <div class="card p-3 mb-3">
+        <div class="card p-3 mb-3" style="border-top: 4px solid #398897;">
             <div class="d-flex align-items-center gap-3 mb-2">
-                <div class="agent-avatar" style="width: 40px; height: 40px; font-size: 1rem;">
+                <div class="agent-avatar" style="width: 44px; height: 44px; font-size: 1.1rem;">
                     {{ staff_user['name'][:1] | upper }}
                 </div>
                 <div>
@@ -150,21 +168,30 @@
                     <div class="small text-muted">{{ staff_user['email'] }}</div>
                 </div>
             </div>
-            <div class="small text-muted border-top pt-2 mt-2">
-                <div><i class="bi bi-geo-alt me-1 text-primary"></i>{{ staff_user['location'] }}</div>
-                <div><i class="bi bi-building me-1 text-primary"></i>{{ staff_user['department'] }}</div>
+            <div class="small text-muted border-top pt-2 mt-2 d-flex flex-column gap-1">
+                <div><i class="bi bi-geo-alt-fill me-2" style="color: #398897;"></i>{{ staff_user['location'] }}</div>
+                <div><i class="bi bi-building-fill me-2" style="color: #56AF00;"></i>{{ staff_user['department'] }}</div>
             </div>
+        </div>
+
+        <div class="card p-3 mb-3" style="background-color: #E9FCFF; border-color: #BCE7EE;">
+            <h6 class="fw-bold small mb-2" style="color: #398897;"><i class="bi bi-lightbulb-fill me-1 text-warning"></i>Quick Self-Service Tips</h6>
+            <ul class="small text-muted ps-3 mb-0 d-flex flex-column gap-1">
+                <li><strong>Chromebook Serial:</strong> Press <code>Alt + V</code> on the sign-in screen.</li>
+                <li><strong>Google Sheets Access:</strong> Include the exact Sheet title or URL in your description.</li>
+                <li><strong>Urgent Network Outage:</strong> Select <em>Network &amp; Connectivity</em> + <em>High</em> priority.</li>
+            </ul>
         </div>
 
         <div class="card p-3">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="fw-bold mb-0" style="color: #398897;">My Recent Tickets</h6>
-                <a href="{{ url_for('track') }}" class="small text-decoration-none fw-semibold" style="color: #398897;">View All &rarr;</a>
+                <a href="{{ url_for('track') }}" class="small text-decoration-none fw-semibold" style="color: #398897;">Track All &rarr;</a>
             </div>
             {% if my_tickets %}
                 <div class="d-flex flex-column gap-2">
                     {% for mt in my_tickets %}
-                    <div class="p-2 rounded border bg-light small">
+                    <div class="p-2 px-3 rounded-3 border bg-light small">
                         <div class="d-flex justify-content-between align-items-center">
                             <strong style="color: #398897;">{{ mt['ticket_code'] }}</strong>
                             <span class="badge {{ 'badge-ff-resolved' if mt['status'] == 'Resolved' else ('badge-ff-hold' if mt['status'] == 'Pending Approval / Parts' else ('badge-ff-progress' if mt['status'] == 'In Progress' else 'badge-ff-open')) }}">
@@ -173,7 +200,7 @@
                         </div>
                         <div class="fw-medium text-truncate mt-1">{{ mt['category'] }}</div>
                         <div class="text-muted" style="font-size: 0.74rem;">
-                            {{ mt['created_at'] }} • {{ mt['handled_by_name'] or 'In Queue' }}
+                            {{ mt['created_at'] }} • {{ mt['handled_by_name'] or 'Awaiting IT' }}
                         </div>
                     </div>
                     {% endfor %}

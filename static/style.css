@@ -1,6 +1,6 @@
 :root {
     --idl-teal: #398897;
-    --idl-teal-dark: #255f6b;
+    --idl-teal-dark: #1d4e58;
     --idl-teal-soft: #E9FCFF;
     --idl-green: #56AF00;
     --idl-green-dark: #438a00;
@@ -15,6 +15,9 @@
 
 body {
     background-color: var(--surface-bg);
+    background-image:
+        radial-gradient(at 0% 0%, rgba(57, 136, 151, 0.06) 0px, transparent 45%),
+        radial-gradient(at 100% 100%, rgba(86, 175, 0, 0.06) 0px, transparent 45%);
     color: var(--text-main);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -22,7 +25,8 @@ body {
 
 /* Top Enterprise Header */
 .idl-navbar {
-    background: #ffffff;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--card-border);
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
@@ -42,7 +46,7 @@ body {
 .card {
     border: 1px solid var(--card-border);
     border-radius: 14px;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03), 0 1px 2px rgba(15, 23, 42, 0.02);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03), 0 1px 2px rgba(15, 23, 42, 0.02);
     background: #ffffff;
 }
 
@@ -68,7 +72,7 @@ body {
     border-color: var(--idl-teal-dark);
     color: #ffffff;
     transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(57, 136, 151, 0.25);
+    box-shadow: 0 4px 12px rgba(57, 136, 151, 0.28);
 }
 
 .btn-ff-green {
@@ -84,7 +88,7 @@ body {
     border-color: var(--idl-green-dark);
     color: #ffffff;
     transform: translateY(-1px);
-    box-shadow: 0 4px 10px rgba(86, 175, 0, 0.25);
+    box-shadow: 0 4px 12px rgba(86, 175, 0, 0.28);
 }
 
 /* Status Pills */
@@ -113,7 +117,7 @@ body {
     font-weight: 600;
 }
 
-/* Desk365-Inspired Interactive Category Tiles */
+/* Interactive Category Tiles */
 .category-tile-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
@@ -265,44 +269,113 @@ body {
     box-shadow: 0 4px 10px rgba(224, 38, 116, 0.25);
 }
 
-/* Staff Portal Welcome Hero Banner */
-.staff-hero-banner {
-    background: linear-gradient(125deg, #255f6b 0%, #398897 65%, #4a9ba9 100%);
-    border-radius: 16px;
-    color: #ffffff;
-    padding: 24px 28px;
-    border-bottom: 4px solid var(--idl-green);
-    position: relative;
-    overflow: hidden;
-}
+/* =========================================================
+   CINEMATIC PHOTO SLIDESHOW & CUSTOM IDL MOTION GRAPHICS
+   ========================================================= */
 
-/* Responsive Animated Login Hero */
-.login-hero-panel {
-    background: linear-gradient(145deg, #1f535e 0%, #398897 55%, #2b6c78 100%);
-    color: #ffffff;
-    border-radius: 16px;
-    padding: 36px 32px;
-    position: relative;
-    overflow: hidden;
-    border-bottom: 5px solid var(--idl-green);
+@keyframes kenBurnsZoom {
+    0% { transform: scale(1) translate(0, 0); }
+    50% { transform: scale(1.08) translate(-1.2%, -0.8%); }
+    100% { transform: scale(1) translate(0, 0); }
 }
 
 @keyframes floatSlow {
     0%, 100% { transform: translateY(0px) rotate(0deg); }
-    50% { transform: translateY(-9px) rotate(3deg); }
+    50% { transform: translateY(-8px) rotate(2deg); }
 }
 @keyframes floatDelayed {
     0%, 100% { transform: translateY(0px) rotate(0deg); }
-    50% { transform: translateY(-7px) rotate(-3deg); }
+    50% { transform: translateY(-6px) rotate(-2deg); }
 }
-@keyframes pulseSoft {
-    0%, 100% { opacity: 0.16; transform: scale(1); }
-    50% { opacity: 0.26; transform: scale(1.06); }
+@keyframes dataFlowDash {
+    to { stroke-dashoffset: -48; }
+}
+@keyframes radarPing {
+    0% { transform: scale(0.9); opacity: 0.85; }
+    70% { transform: scale(2.1); opacity: 0; }
+    100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* Login Split Hero with Crossfading Photo Slideshow */
+.login-hero-panel {
+    background: #18424b;
+    color: #ffffff;
+    border-radius: 18px;
+    padding: 36px 32px;
+    position: relative;
+    overflow: hidden;
+    border-bottom: 5px solid var(--idl-green);
+    min-height: 520px;
+}
+
+.hero-slideshow-layer {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0;
+    transition: opacity 1.4s ease-in-out;
+    animation: kenBurnsZoom 18s ease-in-out infinite;
+    z-index: 0;
+}
+.hero-slideshow-layer.active {
+    opacity: 1;
+}
+
+.hero-glass-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        155deg,
+        rgba(20, 58, 66, 0.90) 0%,
+        rgba(42, 108, 121, 0.84) 55%,
+        rgba(23, 62, 70, 0.93) 100%
+    );
+    z-index: 1;
+}
+
+.hero-foreground {
+    position: relative;
+    z-index: 2;
+}
+
+/* Slide Caption Pill & Dots */
+.slide-caption-bar {
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+.slide-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.35);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+.slide-dot.active {
+    width: 24px;
+    background: var(--idl-green);
+}
+
+/* Custom SVG Network Topology Animation */
+.idl-network-svg path.flow-line {
+    stroke-dasharray: 6 6;
+    animation: dataFlowDash 2.2s linear infinite;
+}
+.idl-network-svg circle.node-ping {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: radarPing 2.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
 .floating-icon-badge {
-    width: 46px;
-    height: 46px;
+    width: 44px;
+    height: 44px;
     border-radius: 12px;
     background: rgba(255, 255, 255, 0.14);
     backdrop-filter: blur(6px);
@@ -310,8 +383,9 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.3rem;
+    font-size: 1.25rem;
     color: #ffffff;
+    flex-shrink: 0;
     animation: floatSlow 4.2s ease-in-out infinite;
 }
 .floating-icon-badge.delay-1 {
@@ -321,12 +395,56 @@ body {
     animation: floatSlow 5.4s ease-in-out infinite;
 }
 
-.hero-bg-orb {
+/* Staff Portal Photo-Backed Welcome Banner */
+.staff-hero-banner {
+    background-color: #1f535e;
+    border-radius: 16px;
+    color: #ffffff;
+    padding: 26px 28px;
+    border-bottom: 4px solid var(--idl-green);
+    position: relative;
+    overflow: hidden;
+}
+.staff-hero-bg {
     position: absolute;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(86, 175, 0, 0.35) 0%, rgba(233, 252, 255, 0) 70%);
-    pointer-events: none;
-    animation: pulseSoft 6s ease-in-out infinite;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    animation: kenBurnsZoom 22s ease-in-out infinite;
+    opacity: 0.28;
+    z-index: 0;
+}
+.staff-hero-gradient {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, rgba(24, 66, 75, 0.92) 0%, rgba(57, 136, 151, 0.80) 70%, rgba(86, 175, 0, 0.35) 100%);
+    z-index: 1;
+}
+
+/* Admin Command Center Dark-Teal Banner */
+.admin-hero-banner {
+    background-color: #163b43;
+    border-radius: 16px;
+    color: #ffffff;
+    padding: 20px 24px;
+    border-bottom: 4px solid var(--idl-green);
+    position: relative;
+    overflow: hidden;
+}
+.admin-hero-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.24;
+    animation: kenBurnsZoom 24s ease-in-out infinite;
+    z-index: 0;
+}
+.admin-hero-gradient {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(18, 48, 55, 0.94) 0%, rgba(37, 95, 107, 0.86) 100%);
+    z-index: 1;
 }
 
 /* ManageEngine-Inspired Left Sidebar */

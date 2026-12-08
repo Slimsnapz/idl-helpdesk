@@ -1,13 +1,31 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="row justify-content-center align-items-center g-4 py-lg-3">
-    <!-- Left Responsive Hero Panel with Floating Animated Icons -->
+<div class="row justify-content-center align-items-stretch g-4 py-lg-2">
+    <!-- Left Responsive Hero Panel: Live Photo Slideshow + Custom IDL Branch Pulse Animation -->
     <div class="col-lg-6 col-xl-5">
         <div class="login-hero-panel shadow-sm h-100 d-flex flex-column justify-content-between">
-            <div class="hero-bg-orb" style="width: 240px; height: 240px; top: -60px; right: -50px;"></div>
-            <div class="hero-bg-orb" style="width: 180px; height: 180px; bottom: -40px; left: -30px;"></div>
+            <!-- 4 Crossfading High-Res IT Backgrounds -->
+            <div class="hero-slideshow-layer active"
+                 data-title="Enterprise Server &amp; Cloud Infrastructure"
+                 data-sub="24/7 monitoring across Jos, Abuja &amp; Lagos branches"
+                 style="background-image: url('{{ url_for('static', filename='pexels-cookiecutter-17489151.jpg') }}');"></div>
+            <div class="hero-slideshow-layer"
+                 data-title="Direct Engineering &amp; Hardware Support"
+                 data-sub="Rapid bench diagnostics, loaner swaps &amp; asset tracking"
+                 style="background-image: url('{{ url_for('static', filename='christina-wocintechchat-com-m-6Dv3pe-JnSg-unsplash.jpg') }}');"></div>
+            <div class="hero-slideshow-layer"
+                 data-title="Connected Modern Workspaces"
+                 data-sub="Odoo ERP, Google Workspace &amp; branch network uptime"
+                 style="background-image: url('{{ url_for('static', filename='pexels-kampus-8353774.jpg') }}');"></div>
+            <div class="hero-slideshow-layer"
+                 data-title="High-Speed Fiber &amp; Starlink Connectivity"
+                 data-sub="Keeping every Integrated Dairies facility online"
+                 style="background-image: url('{{ url_for('static', filename='miguel-alcantara-Ud4DJVrZsgc-unsplash.jpg') }}');"></div>
 
-            <div>
+            <div class="hero-glass-overlay"></div>
+
+            <!-- Top Content -->
+            <div class="hero-foreground">
                 <div class="d-flex align-items-center gap-3 mb-4">
                     <div class="bg-white p-2 rounded-3 shadow-sm">
                         <img src="{{ url_for('static', filename='logo.png') }}" alt="IDL Logo" style="height: 42px; width: auto;">
@@ -18,47 +36,87 @@
                     </div>
                 </div>
 
-                <p class="opacity-90 mb-4" style="font-size: 0.96rem; line-height: 1.6;">
-                    Fast, transparent technical support across all IDL branches—connecting hardware, network, Odoo ERP, and cloud productivity requests directly to our IT engineering team.
-                </p>
+                <!-- Custom Animated SVG Branch Connectivity Graphic -->
+                <div class="p-3 rounded-3 mb-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(6px);">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="small fw-semibold text-uppercase" style="letter-spacing: 0.05em; font-size: 0.68rem; color: #a7f3d0;">
+                            <i class="bi bi-broadcast-pin me-1"></i>Live IDL Branch Network
+                        </span>
+                        <span class="badge bg-success-subtle text-success" style="font-size: 0.65rem;">ALL NODES ACTIVE</span>
+                    </div>
+                    <svg class="idl-network-svg w-100" viewBox="0 0 360 76" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Animated Flow Lines -->
+                        <path class="flow-line" d="M42 38 L142 20 L238 52 L318 34" stroke="#56AF00" stroke-width="2.2" stroke-linecap="round"/>
+                        <path class="flow-line" d="M42 38 L142 56 L238 22 L318 34" stroke="#7dd3fc" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>
 
-                <!-- Floating Animated Feature Badges -->
+                        <!-- Node 1: Jos HQ & Vom -->
+                        <circle class="node-ping" cx="42" cy="38" r="8" fill="#56AF00"/>
+                        <circle cx="42" cy="38" r="5" fill="#ffffff"/>
+                        <text x="42" y="66" fill="#ffffff" font-size="9.5" font-weight="600" text-anchor="middle">Jos HQ / Vom</text>
+
+                        <!-- Node 2: Abuja Maitama -->
+                        <circle class="node-ping" cx="142" cy="20" r="7" fill="#38bdf8" style="animation-delay: 0.6s;"/>
+                        <circle cx="142" cy="20" r="4.5" fill="#ffffff"/>
+                        <text x="142" y="10" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">Maitama</text>
+
+                        <!-- Node 3: Gwagwalada -->
+                        <circle class="node-ping" cx="238" cy="52" r="7" fill="#56AF00" style="animation-delay: 1.2s;"/>
+                        <circle cx="238" cy="52" r="4.5" fill="#ffffff"/>
+                        <text x="238" y="69" fill="#e2e8f0" font-size="9" font-weight="600" text-anchor="middle">Gwagwalada</text>
+
+                        <!-- Node 4: Lagos Ajuwon -->
+                        <circle class="node-ping" cx="318" cy="34" r="8" fill="#38bdf8" style="animation-delay: 1.8s;"/>
+                        <circle cx="318" cy="34" r="5" fill="#ffffff"/>
+                        <text x="318" y="66" fill="#ffffff" font-size="9.5" font-weight="600" text-anchor="middle">Lagos</text>
+                    </svg>
+                </div>
+
+                <!-- Floating Feature Rows -->
                 <div class="d-flex flex-column gap-3 mb-4">
                     <div class="d-flex align-items-center gap-3">
                         <span class="floating-icon-badge"><i class="bi bi-laptop"></i></span>
                         <div>
-                            <div class="fw-semibold small">Smart Device &amp; Asset Linking</div>
-                            <div class="opacity-75" style="font-size: 0.78rem;">Automatically matches your assigned laptop, phone, or printer.</div>
+                            <div class="fw-semibold small">One-Tap Device &amp; Issue Selection</div>
+                            <div class="opacity-75" style="font-size: 0.78rem;">Log hardware, Odoo, Google Workspace, or network tickets in seconds.</div>
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-3">
                         <span class="floating-icon-badge delay-1"><i class="bi bi-lightning-charge-fill"></i></span>
                         <div>
-                            <div class="fw-semibold small">Real-Time Ticket Tracking &amp; Updates</div>
-                            <div class="opacity-75" style="font-size: 0.78rem;">Live status updates, engineer notes, and email notifications.</div>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="floating-icon-badge delay-2"><i class="bi bi-shield-check"></i></span>
-                        <div>
-                            <div class="fw-semibold small">All 5 IDL Branches Connected</div>
-                            <div class="opacity-75" style="font-size: 0.78rem;">Jos Head Office • Vom • Abuja Maitama • Gwagwalada • Lagos Ajuwon</div>
+                            <div class="fw-semibold small">Real-Time Ticket Progress &amp; Threading</div>
+                            <div class="opacity-75" style="font-size: 0.78rem;">Instant status updates, engineer replies, and single-thread email alerts.</div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="pt-3 border-top border-white border-opacity-25 d-flex flex-wrap justify-content-between align-items-center gap-2 small opacity-90">
-                <span><i class="bi bi-clock-history me-1"></i>Mon – Fri, 7:30 AM – 4:00 PM</span>
-                <span><i class="bi bi-headset me-1"></i>itdepartment@idlgroup.com.ng</span>
+            <!-- Bottom Interactive Slideshow Caption & Dots -->
+            <div class="hero-foreground">
+                <div class="slide-caption-bar d-flex justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                        <div class="fw-semibold small" id="slideCaptionTitle">Enterprise Server &amp; Cloud Infrastructure</div>
+                        <div class="opacity-75" id="slideCaptionSub" style="font-size: 0.74rem;">24/7 monitoring across Jos, Abuja &amp; Lagos branches</div>
+                    </div>
+                    <div class="d-flex gap-1" id="slideDotsWrap">
+                        <button type="button" class="slide-dot active" data-slide-idx="0" aria-label="Slide 1"></button>
+                        <button type="button" class="slide-dot" data-slide-idx="1" aria-label="Slide 2"></button>
+                        <button type="button" class="slide-dot" data-slide-idx="2" aria-label="Slide 3"></button>
+                        <button type="button" class="slide-dot" data-slide-idx="3" aria-label="Slide 4"></button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small opacity-90">
+                    <span><i class="bi bi-clock-history me-1"></i>Mon – Fri, 7:30 AM – 4:00 PM</span>
+                    <span><i class="bi bi-headset me-1"></i>itdepartment@idlgroup.com.ng</span>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- Right Responsive Sign In / Self-Service Registration Card -->
     <div class="col-lg-6 col-xl-5">
-        <div class="card shadow-sm">
-            <div class="card-body p-4 p-md-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-body p-4 p-md-5 d-flex flex-column justify-content-center">
                 <div class="mb-3">
                     <h5 class="fw-bold mb-1" style="color: #398897;">Welcome Back</h5>
                     <p class="text-muted small mb-0">Sign in to log or track an IT request, or create your staff account if it's your first visit.</p>
@@ -173,6 +231,7 @@
 </div>
 
 <script>
+// Password Show/Hide
 document.querySelectorAll('.toggle-pw').forEach(function(btn) {
     btn.addEventListener('click', function() {
         const input = document.getElementById(this.getAttribute('data-target'));
@@ -183,8 +242,37 @@ document.querySelectorAll('.toggle-pw').forEach(function(btn) {
     });
 });
 
+// Auxiliary Staff ID Toggle
 document.getElementById('auxCheck').addEventListener('change', function() {
     document.getElementById('auxIdBox').classList.toggle('d-none', !this.checked);
 });
+
+// Automatic & Interactive Hero Slideshow
+(function() {
+    const slides = document.querySelectorAll('.hero-slideshow-layer');
+    const dots = document.querySelectorAll('.slide-dot');
+    const titleEl = document.getElementById('slideCaptionTitle');
+    const subEl = document.getElementById('slideCaptionSub');
+    if (!slides.length) return;
+
+    let currentIdx = 0;
+    function showSlide(idx) {
+        slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+        dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+        titleEl.innerHTML = slides[idx].getAttribute('data-title');
+        subEl.innerHTML = slides[idx].getAttribute('data-sub');
+        currentIdx = idx;
+    }
+
+    dots.forEach(dot => {
+        dot.addEventListener('click', function() {
+            showSlide(parseInt(this.getAttribute('data-slide-idx'), 10));
+        });
+    });
+
+    setInterval(function() {
+        showSlide((currentIdx + 1) % slides.length);
+    }, 5500);
+})();
 </script>
 {% endblock %}

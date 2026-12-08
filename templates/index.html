@@ -107,6 +107,7 @@
                         <input type="text" name="selected_device" id="selectedDeviceInput" class="visually-hidden" required>
 
                         <div class="device-tile-grid">
+                            <!-- Option 1: Software / Account -->
                             <button type="button" class="device-tile" data-device-val="NON_DEVICE">
                                 <span class="category-tile-icon"><i class="bi bi-cloud-check"></i></span>
                                 <div>
@@ -115,31 +116,74 @@
                                 </div>
                             </button>
 
-                            {% for dev in assigned_assets %}
+                            <!-- Option 2: All Personal Devices Assigned in Snipe-IT (Laptop, Phone, Tablet) -->
+                            {% for dev in personal_assets %}
+                            {% set cat_lower = dev['category'] | lower %}
+                            {% set dev_icon = 'bi-phone' if ('phone' in cat_lower or 'mobile' in cat_lower) else ('bi-tablet' if 'tab' in cat_lower else 'bi-laptop') %}
                             <button type="button" class="device-tile" data-device-val="{{ dev['identifier'] }}||{{ dev['label'] }}">
-                                <span class="category-tile-icon"><i class="bi bi-laptop"></i></span>
+                                <span class="category-tile-icon"><i class="bi {{ dev_icon }}"></i></span>
                                 <div>
                                     <div class="fw-semibold small lh-sm">{{ dev['model'] }}</div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">Tag: {{ dev['tag'] or dev['serial'] }}</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">My Device • {{ dev['tag'] or dev['serial'] }}</div>
                                 </div>
                             </button>
                             {% endfor %}
 
+                            <!-- Option 3: Shared / Branch Devices Assigned to Staff's Location in Snipe-IT -->
+                            {% for dev in shared_assets %}
+                            <button type="button" class="device-tile" data-device-val="{{ dev['identifier'] }}||Shared: {{ dev['label'] }}">
+                                <span class="category-tile-icon"><i class="bi bi-printer"></i></span>
+                                <div>
+                                    <div class="fw-semibold small lh-sm">{{ dev['model'] }}</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Shared Branch • {{ dev['tag'] or dev['serial'] }}</div>
+                                </div>
+                            </button>
+                            {% endfor %}
+
+                            <!-- Option 4: Shared / Departmental Equipment (Zero-Stress Optional Tag) -->
+                            <button type="button" class="device-tile" data-device-val="SHARED_UNLISTED">
+                                <span class="category-tile-icon"><i class="bi bi-hdd-network"></i></span>
+                                <div>
+                                    <div class="fw-semibold small lh-sm">Shared / Departmental Equipment</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Office printer, Wi-Fi router, scanner, or TV</div>
+                                </div>
+                            </button>
+
+                            <!-- Option 5: Other Personal / Unlisted Device -->
                             <button type="button" class="device-tile" data-device-val="MANUAL">
                                 <span class="category-tile-icon"><i class="bi bi-upc-scan"></i></span>
                                 <div>
                                     <div class="fw-semibold small lh-sm">Other / Enter Device Tag</div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">Type asset sticker or serial number</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Type asset sticker if known</div>
                                 </div>
                             </button>
                         </div>
 
                         <div id="deviceErrorMsg" class="text-danger small mt-1 d-none">
-                            <i class="bi bi-exclamation-circle me-1"></i>Please select one of the device options above before submitting.
+                            <i class="bi bi-exclamation-circle me-1"></i>Please select one of the options above before submitting.
                         </div>
 
+                        <!-- Shared Equipment Quick Picker (No Serial Number Required) -->
+                        <div id="sharedDeviceBox" class="row g-2 mt-2 p-2 rounded border bg-light d-none">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Equipment Type *</label>
+                                <select name="shared_device_type" class="form-select form-select-sm">
+                                    <option value="Departmental Printer / Scanner">Departmental Printer / Scanner</option>
+                                    <option value="Branch Wi-Fi / Router / Starlink">Branch Wi-Fi / Router / Starlink</option>
+                                    <option value="Conference Room Screen / Projector">Conference Room Screen / Projector</option>
+                                    <option value="Biometric / Access Control Device">Biometric / Access Control Device</option>
+                                    <option value="Other Shared Office Equipment">Other Shared Office Equipment</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Asset Tag / Serial (Optional — leave blank if not visible)</label>
+                                <input type="text" name="asset_tag" id="sharedAssetInput" class="form-control form-control-sm" placeholder="e.g. IDL-PRN-01 (Optional)" disabled>
+                            </div>
+                        </div>
+
+                        <!-- Manual Asset Input -->
                         <div id="manualAssetBox" class="mt-2 d-none">
-                            <input type="text" name="asset_tag" id="manualAssetInput" class="form-control form-control-sm" placeholder="Enter Asset Tag (e.g. IDL-0012) or Serial Number...">
+                            <input type="text" name="asset_tag" id="manualAssetInput" class="form-control form-control-sm" placeholder="Enter Asset Tag (e.g. IDL-0012) or Serial Number (Optional)" disabled>
                         </div>
 
                         <!-- Device Handover / Return to IT Toggle -->
@@ -281,8 +325,10 @@ document.querySelectorAll('.category-tile').forEach(function(tile) {
     });
 });
 
-// 2. Required Device Tiles + Return Switch + Guided Symptom Chips
+// 2. Required Device Tiles + Shared Picker + Return Switch + Guided Symptom Chips
 const deviceInput = document.getElementById('selectedDeviceInput');
+const sharedBox = document.getElementById('sharedDeviceBox');
+const sharedAssetInput = document.getElementById('sharedAssetInput');
 const manualBox = document.getElementById('manualAssetBox');
 const manualInput = document.getElementById('manualAssetInput');
 const deviceError = document.getElementById('deviceErrorMsg');
@@ -298,17 +344,29 @@ document.querySelectorAll('.device-tile').forEach(function(tile) {
         deviceInput.value = val;
         deviceError.classList.add('d-none');
 
-        const isPhysical = val !== 'NON_DEVICE';
-        returnBox.classList.toggle('d-none', !isPhysical);
-        symptomBox.classList.toggle('d-none', !isPhysical);
+        const isPersonalOrManual = (val !== 'NON_DEVICE' && val !== 'SHARED_UNLISTED' && !val.includes('||Shared:'));
+        returnBox.classList.toggle('d-none', !isPersonalOrManual);
+        symptomBox.classList.toggle('d-none', val === 'NON_DEVICE');
 
-        if (val === 'MANUAL') {
-            manualBox.classList.remove('d-none');
-            manualInput.required = true;
-            manualInput.focus();
-        } else {
+        if (val === 'SHARED_UNLISTED') {
+            sharedBox.classList.remove('d-none');
+            sharedAssetInput.disabled = false;
             manualBox.classList.add('d-none');
-            manualInput.required = false;
+            manualInput.disabled = true;
+            manualInput.value = '';
+        } else if (val === 'MANUAL') {
+            manualBox.classList.remove('d-none');
+            manualInput.disabled = false;
+            manualInput.focus();
+            sharedBox.classList.add('d-none');
+            sharedAssetInput.disabled = true;
+            sharedAssetInput.value = '';
+        } else {
+            sharedBox.classList.add('d-none');
+            sharedAssetInput.disabled = true;
+            sharedAssetInput.value = '';
+            manualBox.classList.add('d-none');
+            manualInput.disabled = true;
             manualInput.value = '';
         }
     });

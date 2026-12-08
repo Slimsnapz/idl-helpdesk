@@ -175,63 +175,101 @@ def snipeit_headers():
   }
 
 
-def fetch_staff_snipeit_assets(staff_email):
-  """Fetches hardware assets currently checked out to staff_email in Snipe-IT."""
-  if not SNIPEIT_URL or not SNIPEIT_API_TOKEN or not staff_email:
-    return []
+def fetch_staff_snipeit_assets(staff_email, branch_location=""):
+  """Fetches personal devices checked out to staff_email AND shared devices assigned to their branch Location in Snipe-IT."""
+  result = {"personal": [], "shared": []}
+  if not SNIPEIT_URL or not SNIPEIT_API_TOKEN:
+    return result
+
+  def _format_asset(item):
+    tag = item.get("asset_tag") or ""
+    serial = item.get("serial") or ""
+    model_name = (item.get("model") or {}).get("name") or "Device"
+    cat_name = (item.get("category") or {}).get("name") or "Hardware"
+    identifier = tag or serial
+    label = (
+        f"[{cat_name}] {model_name} — Tag: {tag or 'N/A'} | SN:"
+        f" {serial or 'N/A'}"
+    )
+    return {
+        "id": item.get("id"),
+        "identifier": identifier,
+        "tag": tag,
+        "serial": serial,
+        "model": model_name,
+        "category": cat_name,
+        "label": label,
+    }
+
   try:
-    u_resp = requests.get(
-        f"{SNIPEIT_URL}/api/v1/users",
-        headers=snipeit_headers(),
-        params={"search": staff_email, "limit": 5},
-        timeout=3,
-    )
-    if u_resp.status_code != 200:
-      return []
-    users_data = u_resp.json().get("rows", [])
-    matched_user = next(
-        (
-            u
-            for u in users_data
-            if (u.get("email") or "").strip().lower() == staff_email.lower()
-        ),
-        None,
-    )
-    if not matched_user:
-      return []
-
-    a_resp = requests.get(
-        f"{SNIPEIT_URL}/api/v1/users/{matched_user['id']}/assets",
-        headers=snipeit_headers(),
-        timeout=3,
-    )
-    if a_resp.status_code != 200:
-      return []
-
-    assets = []
-    for item in a_resp.json().get("rows", []):
-      tag = item.get("asset_tag") or ""
-      serial = item.get("serial") or ""
-      model_name = (item.get("model") or {}).get("name") or "Device"
-      cat_name = (item.get("category") or {}).get("name") or "Hardware"
-      identifier = tag or serial
-      label = (
-          f"[{cat_name}] {model_name} — Tag: {tag or 'N/A'} | SN:"
-          f" {serial or 'N/A'}"
+    # 1. Personal devices assigned to the logged-in staff member
+    if staff_email:
+      u_resp = requests.get(
+          f"{SNIPEIT_URL}/api/v1/users",
+          headers=snipeit_headers(),
+          params={"search": staff_email, "limit": 5},
+          timeout=3,
       )
-      assets.append({
-          "id": item.get("id"),
-          "identifier": identifier,
-          "tag": tag,
-          "serial": serial,
-          "model": model_name,
-          "category": cat_name,
-          "label": label,
-      })
-    return assets
+      if u_resp.status_code == 200:
+        matched_user = next(
+            (
+                u
+                for u in u_resp.json().get("rows", [])
+                if (u.get("email") or "").strip().lower()
+                == staff_email.lower()
+            ),
+            None,
+        )
+        if matched_user:
+          a_resp = requests.get(
+              f"{SNIPEIT_URL}/api/v1/users/{matched_user['id']}/assets",
+              headers=snipeit_headers(),
+              timeout=3,
+          )
+          if a_resp.status_code == 200:
+            result["personal"] = [
+                _format_asset(item)
+                for item in a_resp.json().get("rows", [])
+            ]
+
+    # 2. Shared / departmental devices assigned to the staff member's branch Location
+    if branch_location:
+      loc_resp = requests.get(
+          f"{SNIPEIT_URL}/api/v1/locations",
+          headers=snipeit_headers(),
+          params={"search": branch_location, "limit": 5},
+          timeout=3,
+      )
+      if loc_resp.status_code == 200:
+        matched_loc = next(
+            (
+                loc
+                for loc in loc_resp.json().get("rows", [])
+                if (loc.get("name") or "").strip().lower()
+                == branch_location.lower()
+            ),
+            None,
+        )
+        if matched_loc:
+          hw_resp = requests.get(
+              f"{SNIPEIT_URL}/api/v1/hardware",
+              headers=snipeit_headers(),
+              params={"location_id": matched_loc["id"], "limit": 25},
+              timeout=3,
+          )
+          if hw_resp.status_code == 200:
+            personal_ids = {p["id"] for p in result["personal"]}
+            for item in hw_resp.json().get("rows", []):
+              assigned_to = item.get("assigned_to") or {}
+              if (
+                  item.get("id") not in personal_ids
+                  and assigned_to.get("type") == "location"
+              ):
+                result["shared"].append(_format_asset(item))
   except Exception as e:
     print(f"[Snipe-IT Lookup Skipped] {e}")
-    return []
+
+  return result
 
 
 def log_snipeit_maintenance(asset_tag_or_serial, title, notes, start_date):
@@ -983,13 +1021,28 @@ def index():
       asset_tag = ""
       device_summary = "Non-Device / Cloud / Software Issue"
       is_device_return = 0
+    elif selected_device == "SHARED_UNLISTED":
+      shared_type = request.form.get(
+          "shared_device_type", "Shared Equipment"
+      ).strip()
+      asset_tag = manual_tag
+      device_summary = (
+          f"Shared ({shared_type}) — Tag: {asset_tag}"
+          if asset_tag
+          else f"Shared / Departmental ({shared_type})"
+      )
+      is_device_return = 0
     elif "||" in selected_device:
       asset_tag, device_summary = selected_device.split("||", 1)
       asset_tag = asset_tag.strip().upper()
       device_summary = device_summary.strip()
+      if device_summary.startswith("Shared:"):
+        is_device_return = 0
     else:
       asset_tag = manual_tag
-      device_summary = f"Manual Tag/SN: {asset_tag}" if asset_tag else ""
+      device_summary = (
+          f"Manual Tag/SN: {asset_tag}" if asset_tag else "Unlisted Device"
+      )
 
     category = request.form["category"]
     priority = request.form["priority"]
@@ -1056,9 +1109,12 @@ def index():
 
     sla_rule = get_sla_rule(category)
     admin_url = url_for("admin", _external=True)
-    return_flag_str = " [PHYSICAL DEVICE HANDOVER / RETURN TO IT]" if is_device_return else ""
+    return_flag_str = (
+        " [PHYSICAL DEVICE HANDOVER / RETURN TO IT]" if is_device_return else ""
+    )
     it_subject = (
-        f"[{ticket_code}] IDL IT Support — {category} ({priority} • {location}){return_flag_str}"
+        f"[{ticket_code}] IDL IT Support — {category} ({priority} •"
+        f" {location}){return_flag_str}"
     )
     it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
 
@@ -1096,7 +1152,7 @@ def index():
       (user["email"],),
   ).fetchall()
 
-  assigned_assets = fetch_staff_snipeit_assets(user["email"])
+  snipeit_assets = fetch_staff_snipeit_assets(user["email"], user["location"])
 
   return render_template(
       "index.html",
@@ -1110,7 +1166,8 @@ def index():
           "department": user["department"],
           "role": user["role"],
       },
-      assigned_assets=assigned_assets,
+      personal_assets=snipeit_assets["personal"],
+      shared_assets=snipeit_assets["shared"],
       my_tickets=my_tickets,
       locations=IDL_LOCATIONS,
       departments=IDL_DEPARTMENTS,

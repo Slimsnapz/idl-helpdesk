@@ -4,16 +4,23 @@
     <!-- Left / Main Self-Service Form -->
     <div class="col-lg-8">
 
-        <!-- Staff Welcome Hero Banner -->
+        <!-- Staff Welcome Hero Banner with Subtle Dual-Monitor Backdrop -->
         <div class="staff-hero-banner shadow-sm mb-4">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="staff-hero-bg" style="background-image: url('{{ url_for('static', filename='pexels-kampus-8353774.jpg') }}');"></div>
+            <div class="staff-hero-gradient"></div>
+            <div class="hero-foreground d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
-                    <span class="badge text-uppercase fw-bold mb-2" style="background-color: #56AF00; color: #fff; font-size: 0.7rem;">IDL Employee Self-Service</span>
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge text-uppercase fw-bold" style="background-color: #56AF00; color: #fff; font-size: 0.7rem;">IDL Employee Self-Service</span>
+                        <span class="badge bg-white bg-opacity-25 text-white" style="font-size: 0.68rem;">
+                            <i class="bi bi-circle-fill text-success me-1" style="font-size: 0.45rem;"></i>IT Desk Online
+                        </span>
+                    </div>
                     <h4 class="fw-bold mb-1">Hi {{ staff_user['name'] }}, how can IT help you today?</h4>
                     <p class="mb-0 small opacity-90">Choose what you need help with below—the form adapts automatically to your request.</p>
                 </div>
                 <div class="d-flex gap-2">
-                    <a href="{{ url_for('track') }}" class="btn btn-sm btn-light fw-semibold px-3 py-2" style="color: #398897;">
+                    <a href="{{ url_for('track') }}" class="btn btn-sm btn-light fw-semibold px-3 py-2 shadow-sm" style="color: #398897;">
                         <i class="bi bi-search me-1"></i>Track Existing Ticket
                     </a>
                 </div>
@@ -419,7 +426,6 @@ function configureCategoryFlow(categoryName) {
         chipsContainer.appendChild(btn);
     });
 
-    // Reset device selection tiles
     document.querySelectorAll('.device-tile').forEach(t => t.classList.remove('active'));
     deviceError.classList.add('d-none');
     returnBox.classList.add('d-none');
@@ -435,7 +441,6 @@ function configureCategoryFlow(categoryName) {
     document.getElementById('obStaffName').required = isOnboarding;
 
     if (isNonDeviceCategory) {
-        // Automatically set to NON_DEVICE so user is never asked "Which device has this issue?"
         deviceSection.classList.add('d-none');
         deviceInput.value = 'NON_DEVICE';
         step2Heading.innerHTML = isOnboarding
@@ -448,10 +453,8 @@ function configureCategoryFlow(categoryName) {
     }
 }
 
-// Initialize on page load
 configureCategoryFlow(document.getElementById('selectedCategoryInput').value);
 
-// 1. Category Tiles
 document.querySelectorAll('.category-tile').forEach(function(tile) {
     tile.addEventListener('click', function() {
         document.querySelectorAll('.category-tile').forEach(t => t.classList.remove('active'));
@@ -462,7 +465,6 @@ document.querySelectorAll('.category-tile').forEach(function(tile) {
     });
 });
 
-// 2. Device Tiles (Only active for hardware/network/tools categories)
 document.querySelectorAll('.device-tile').forEach(function(tile) {
     tile.addEventListener('click', function() {
         document.querySelectorAll('.device-tile').forEach(t => t.classList.remove('active'));
@@ -498,7 +500,6 @@ document.querySelectorAll('.device-tile').forEach(function(tile) {
     });
 });
 
-// 3. Submit Validation + Prepend Onboarding Summary Automatically
 document.getElementById('staffTicketForm').addEventListener('submit', function(e) {
     const currentCat = document.getElementById('selectedCategoryInput').value;
 
@@ -521,7 +522,6 @@ document.getElementById('staffTicketForm').addEventListener('submit', function(e
     }
 });
 
-// 4. Color-Coded Urgency Pills
 document.querySelectorAll('.urgency-pill').forEach(function(pill) {
     pill.addEventListener('click', function() {
         document.querySelectorAll('.urgency-pill').forEach(p => p.classList.remove('active'));

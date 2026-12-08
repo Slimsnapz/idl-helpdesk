@@ -198,27 +198,19 @@
                                 Flags your ticket for physical bench check-in, charger verification, or temporary spare swap.
                             </div>
                         </div>
-
-                        <!-- Guided Hardware Symptom Chips -->
-                        <div class="mt-3 d-none" id="symptomHelperBox">
-                            <label class="form-label small fw-semibold mb-2">Quick Symptoms (Tap all that apply to help IT diagnose faster)</label>
-                            <div class="symptom-chip-wrap">
-                                <button type="button" class="symptom-chip" data-symptom="Won't Power On / Dead Battery">Won't Power On / Battery</button>
-                                <button type="button" class="symptom-chip" data-symptom="Screen / Display Flicker or Cracked">Screen / Display</button>
-                                <button type="button" class="symptom-chip" data-symptom="Keyboard / Touchpad Not Responding">Keyboard / Trackpad</button>
-                                <button type="button" class="symptom-chip" data-symptom="Very Slow / Freezing / App Crashing">Slow / Freezing</button>
-                                <button type="button" class="symptom-chip" data-symptom="Wi-Fi / Internet Keeps Dropping">Wi-Fi / Network Drops</button>
-                                <button type="button" class="symptom-chip" data-symptom="Charger / Charging Port Issue">Charger / Port Issue</button>
-                                <button type="button" class="symptom-chip" data-symptom="Physical Damage / Liquid Spill">Physical / Liquid Damage</button>
-                            </div>
-                        </div>
                     </div>
 
-                    <!-- Step 3: Clean Color-Coded Urgency Pills & Description -->
+                    <!-- Step 3: Category-Aware Quick Symptoms, Urgency & Description -->
                     <div class="mb-2">
                         <label class="form-label fw-bold mb-2" style="color: #398897;">
-                            <span class="badge rounded-pill me-1" style="background-color: #398897;">3</span> Urgency &amp; Details
+                            <span class="badge rounded-pill me-1" style="background-color: #398897;">3</span> Urgency &amp; Issue Details
                         </label>
+                    </div>
+
+                    <!-- Context-Aware Quick Symptom Chips (Dynamically matches Step 1 Category) -->
+                    <div class="mb-3" id="symptomHelperBox">
+                        <label class="form-label small fw-semibold mb-2" id="symptomHelperLabel">Quick Symptoms (Tap all that apply)</label>
+                        <div class="symptom-chip-wrap" id="dynamicSymptomChips"></div>
                     </div>
 
                     <div class="mb-3">
@@ -239,7 +231,7 @@
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Describe What Happened *</label>
-                        <textarea name="description" class="form-control" rows="4" placeholder="Share any error message or details so IT can assist you quickly..." required></textarea>
+                        <textarea name="description" id="issueDescriptionBox" class="form-control" rows="4" placeholder="Share any error message or details so IT can assist you quickly..." required></textarea>
                     </div>
 
                     <div class="mb-4">
@@ -316,16 +308,85 @@
 </div>
 
 <script>
+const CATEGORY_SYMPTOMS = {
+    "Network & Connectivity": {
+        placeholder: "Mention your office area/room, whether Wi-Fi or cable is affected, and if others around you are offline...",
+        chips: ["No Internet Connection", "Wi-Fi Keeps Disconnecting", "Very Slow Internet", "LAN / Wall Port Dead", "VPN / Remote Access Issue"]
+    },
+    "Odoo & Business Applications": {
+        placeholder: "Specify the Odoo module (Sales, Inventory, Accounting, HR, Purchase), document number, and any error pop-up...",
+        chips: ["Cannot Log In / Password", "Odoo Error Pop-Up / Bug", "Record / Approval Stuck", "Report / Export Not Loading", "POS / Inventory Sync Issue", "New Permission / Access Request"]
+    },
+    "Google Workspace / Email / Cloud Apps": {
+        placeholder: "Include the exact Google Sheet/Drive file name or email address affected...",
+        chips: ["Cannot Sign In / 2FA Locked", "Google Sheet / Drive Access", "Gmail Not Sending / Receiving", "Account / Password Reset", "Google Meet / Calendar Issue"]
+    },
+    "Website & Digital Platforms (IDL / FarmFresh)": {
+        placeholder: "Specify whether it's idlgroup.com.ng or farmfreshng.com and paste the page link if available...",
+        chips: ["Website Down / Not Loading", "Product / Content Update", "Broken Link / Page Error", "Form / Order Not Submitting"]
+    },
+    "Hardware & Software Troubleshooting": {
+        placeholder: "Describe what happens when you use the device or software...",
+        chips: ["Won't Power On / Battery", "Screen / Display Issue", "Keyboard / Trackpad Faulty", "Very Slow / Freezing", "Charger / Charging Port", "Printer / Scanner Jam or Offline", "Physical / Liquid Damage"]
+    },
+    "User Onboarding & Offboarding": {
+        placeholder: "Include the staff member's full name, role, branch, department, and resumption or exit date...",
+        chips: ["New Staff Email & Odoo Setup", "Laptop / Phone Allocation", "Staff Exit / Account Deactivation", "Branch / Department Transfer"]
+    },
+    "Work Tools & Device Deployment": {
+        placeholder: "Specify the software, app, or work tool you need installed or configured...",
+        chips: ["New Laptop / Phone Setup", "Software / App Installation", "Printer / Scanner Setup", "Odoo / Workspace Configuration"]
+    },
+    "Security & Access Control": {
+        placeholder: "Describe the security concern, suspicious email sender, or system access needed...",
+        chips: ["Suspicious / Phishing Email", "Account Locked / Compromised", "Shared Folder / System Access", "Antivirus / Security Warning"]
+    },
+    "General IT Support": {
+        placeholder: "Share any details so the IT team can assist you quickly...",
+        chips: ["General Inquiry / Guidance", "Equipment Relocation", "Meeting / Event IT Setup", "Other IT Request"]
+    }
+};
+
+const descField = document.getElementById('issueDescriptionBox');
+const chipsContainer = document.getElementById('dynamicSymptomChips');
+
+function renderCategoryPrompts(categoryName) {
+    const config = CATEGORY_SYMPTOMS[categoryName] || CATEGORY_SYMPTOMS["General IT Support"];
+    descField.placeholder = config.placeholder;
+    // Clear previous category symptom prefix when user switches category
+    descField.value = descField.value.replace(/^\[Symptoms:.*?\]\s*/i, '');
+    chipsContainer.innerHTML = '';
+
+    config.chips.forEach(function(label) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'symptom-chip';
+        btn.textContent = label;
+        btn.addEventListener('click', function() {
+            this.classList.toggle('active');
+            const selected = Array.from(chipsContainer.querySelectorAll('.symptom-chip.active')).map(c => c.textContent);
+            const cleanBody = descField.value.replace(/^\[Symptoms:.*?\]\s*/i, '');
+            descField.value = selected.length ? `[Symptoms: ${selected.join(', ')}] ${cleanBody}` : cleanBody;
+        });
+        chipsContainer.appendChild(btn);
+    });
+}
+
+// Initialize chips for the default first category on page load
+renderCategoryPrompts(document.getElementById('selectedCategoryInput').value);
+
 // 1. Category Tiles
 document.querySelectorAll('.category-tile').forEach(function(tile) {
     tile.addEventListener('click', function() {
         document.querySelectorAll('.category-tile').forEach(t => t.classList.remove('active'));
         this.classList.add('active');
-        document.getElementById('selectedCategoryInput').value = this.getAttribute('data-category');
+        const cat = this.getAttribute('data-category');
+        document.getElementById('selectedCategoryInput').value = cat;
+        renderCategoryPrompts(cat);
     });
 });
 
-// 2. Required Device Tiles + Shared Picker + Return Switch + Guided Symptom Chips
+// 2. Required Device Tiles + Shared Picker + Return Switch
 const deviceInput = document.getElementById('selectedDeviceInput');
 const sharedBox = document.getElementById('sharedDeviceBox');
 const sharedAssetInput = document.getElementById('sharedAssetInput');
@@ -333,8 +394,6 @@ const manualBox = document.getElementById('manualAssetBox');
 const manualInput = document.getElementById('manualAssetInput');
 const deviceError = document.getElementById('deviceErrorMsg');
 const returnBox = document.getElementById('deviceReturnBox');
-const symptomBox = document.getElementById('symptomHelperBox');
-const descField = document.querySelector('textarea[name="description"]');
 
 document.querySelectorAll('.device-tile').forEach(function(tile) {
     tile.addEventListener('click', function() {
@@ -346,7 +405,6 @@ document.querySelectorAll('.device-tile').forEach(function(tile) {
 
         const isPersonalOrManual = (val !== 'NON_DEVICE' && val !== 'SHARED_UNLISTED' && !val.includes('||Shared:'));
         returnBox.classList.toggle('d-none', !isPersonalOrManual);
-        symptomBox.classList.toggle('d-none', val === 'NON_DEVICE');
 
         if (val === 'SHARED_UNLISTED') {
             sharedBox.classList.remove('d-none');
@@ -369,16 +427,6 @@ document.querySelectorAll('.device-tile').forEach(function(tile) {
             manualInput.disabled = true;
             manualInput.value = '';
         }
-    });
-});
-
-document.querySelectorAll('.symptom-chip').forEach(function(chip) {
-    chip.addEventListener('click', function() {
-        this.classList.toggle('active');
-        const selected = Array.from(document.querySelectorAll('.symptom-chip.active'))
-            .map(c => c.getAttribute('data-symptom'));
-        const cleanBody = descField.value.replace(/^\[Symptoms:.*?\]\s*/i, '');
-        descField.value = selected.length ? `[Symptoms: ${selected.join(', ')}] ${cleanBody}` : cleanBody;
     });
 });
 

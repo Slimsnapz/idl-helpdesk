@@ -167,6 +167,14 @@ def get_sla_rule(category):
   )
 
 
+def ticket_thread_headers(ticket_code, category, is_reply=False):
+  """Ensures Gmail groups every message for a ticket into ONE single conversation thread."""
+  base_subject = f"[{ticket_code}] IDL IT Support — {category}"
+  subject = f"Re: {base_subject}" if is_reply else base_subject
+  root_msg_id = f"<ticket-{ticket_code.lower()}@idlgroup.com.ng>"
+  return subject, root_msg_id
+
+
 def snipeit_headers():
   return {
       "Authorization": f"Bearer {SNIPEIT_API_TOKEN}",
@@ -202,7 +210,6 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
     }
 
   try:
-    # 1. Personal devices assigned to the logged-in staff member
     if staff_email:
       u_resp = requests.get(
           f"{SNIPEIT_URL}/api/v1/users",
@@ -232,7 +239,6 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
                 for item in a_resp.json().get("rows", [])
             ]
 
-    # 2. Shared / departmental devices assigned to the staff member's branch Location
     if branch_location:
       loc_resp = requests.get(
           f"{SNIPEIT_URL}/api/v1/locations",
@@ -1107,34 +1113,35 @@ def index():
     if is_device_return and asset_tag:
       update_snipeit_asset_status(asset_tag, SNIPEIT_REPAIR_STATUS_ID)
 
-    sla_rule = get_sla_rule(category)
+    # Single clean email thread for the entire ticket lifecycle (no PCM SLA targets leaked)
+    track_url = url_for("track", _external=True)
     admin_url = url_for("admin", _external=True)
-    return_flag_str = (
-        " [PHYSICAL DEVICE HANDOVER / RETURN TO IT]" if is_device_return else ""
+    subject, root_msg_id = ticket_thread_headers(
+        ticket_code, category, is_reply=False
     )
-    it_subject = (
-        f"[{ticket_code}] IDL IT Support — {category} ({priority} •"
-        f" {location}){return_flag_str}"
+    return_line = (
+        "Device Handover: Staff is bringing/returning this device to IT\n"
+        if is_device_return
+        else ""
     )
-    it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
 
     it_text_body = (
-        f"New IT Support Ticket: {ticket_code}{return_flag_str}\n"
-        f"SLA Target: Ack in {sla_rule['ack_mins']} working mins | Resolve in"
-        f" {sla_rule['res_hours']} working hrs\n"
-        f"Staff: {staff_name} ({staff_email}) | {department} | {location}\n"
-        f"Category: {category} | Priority: {priority}\n"
-        f"Device: {device_summary or asset_tag or 'Non-Device / Not provided'}\n\n"
-        f"Description:\n{description}\n\n"
-        f"Command Center: {admin_url}\n"
+        f"New IT Support Ticket: {ticket_code}\n"
+        f"Staff: {staff_name} ({staff_email})\n"
+        f"Branch & Dept: {location} • {department}\n"
+        f"Category: {category} | Urgency: {priority}\n"
+        f"Device: {device_summary or asset_tag or 'Not Device-Specific'}\n"
+        f"{return_line}\n"
+        f"Issue Details:\n{description}\n\n"
+        f"Manage Ticket: {admin_url}\n"
     )
     send_email_async(
         IT_ALERT_EMAIL,
-        it_subject,
+        subject,
         it_text_body,
         attachment_path=saved_filepath,
         reply_to=staff_email,
-        message_id=it_thread_id,
+        message_id=root_msg_id,
     )
 
     session["submitted_ticket"] = {
@@ -1243,7 +1250,30 @@ def track_reply():
         "UPDATE tickets SET updated_at = ? WHERE id = ?", (now, ticket["id"])
     )
     db.commit()
-    flash("Your follow-up note has been added to the ticket thread.", "success")
+
+    # Notify IT Support in the exact same Gmail thread when a staff member sends a follow-up
+    admin_url = url_for("admin", _external=True)
+    subject, root_msg_id = ticket_thread_headers(
+        ticket["ticket_code"], ticket["category"], is_reply=True
+    )
+    recipient = ticket["handled_by_email"] or IT_ALERT_EMAIL
+    followup_body = (
+        f"Staff Follow-Up on Ticket {ticket['ticket_code']}:\n\n"
+        f"From: {user['full_name']} ({user['email']})\n"
+        f"Branch & Dept: {ticket['location']} • {ticket['department']}\n"
+        f"Current Status: {ticket['status']}\n\n"
+        f"Message:\n{followup_note}\n\n"
+        f"Open Ticket in Command Center: {admin_url}\n"
+    )
+    send_email_async(
+        recipient,
+        subject,
+        followup_body,
+        reply_to=user["email"],
+        in_reply_to=root_msg_id,
+    )
+
+    flash("Your follow-up note has been added and IT has been notified.", "success")
     session["track_lookup"] = {"code": ticket_code, "email": user["email"]}
     return redirect(url_for("track"))
 
@@ -2149,11 +2179,11 @@ def update_ticket(ticket_id):
 
   db.commit()
 
+  # Reply inside the exact same Gmail conversation thread
   track_url = url_for("track", _external=True)
-  staff_subject = (
-      f"Re: [{ticket['ticket_code']}] IDL IT Support — {ticket['category']}"
+  staff_subject, root_msg_id = ticket_thread_headers(
+      ticket["ticket_code"], ticket["category"], is_reply=True
   )
-  staff_thread_id = f"<{ticket['ticket_code'].lower()}-staff@idlgroup.com.ng>"
 
   body = (
       f"Hi {ticket['staff_name']},\n\n"
@@ -2170,7 +2200,7 @@ def update_ticket(ticket_id):
       staff_subject,
       body,
       reply_to=IT_ALERT_EMAIL,
-      in_reply_to=staff_thread_id,
+      in_reply_to=root_msg_id,
   )
 
   flash(

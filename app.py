@@ -139,7 +139,7 @@ BOOTSTRAP_ADMIN_EMAIL = os.environ.get(
     "BOOTSTRAP_ADMIN_EMAIL", "ssaleem@idlgroup.com.ng"
 ).lower()
 BOOTSTRAP_ADMIN_NAME = os.environ.get("BOOTSTRAP_ADMIN_NAME", "Sani Saleem")
-BOOTSTRAP_ADMIN_PASS = os.environ.get("BOOTSTRAP_ADMIN_PASS", "ChangeMe@2026")
+BOOTSTRAP_ADMIN_PASS = os.environ.get("BOOTSTRAP_ADMIN_PASS", "")
 
 # --- SNIPE-IT REST API CONFIGURATION ---
 SNIPEIT_URL = os.environ.get("SNIPEIT_URL", "").rstrip("/")

@@ -10,7 +10,7 @@
                 <div>
                     <span class="badge text-uppercase fw-bold mb-2" style="background-color: #56AF00; color: #fff; font-size: 0.7rem;">IDL Employee Self-Service</span>
                     <h4 class="fw-bold mb-1">Hi {{ staff_user['name'] }}, how can IT help you today?</h4>
-                    <p class="mb-0 small opacity-90">Tap the issue type below, pick your device, and send your request.</p>
+                    <p class="mb-0 small opacity-90">Choose what you need help with below—the form adapts automatically to your request.</p>
                 </div>
                 <div class="d-flex gap-2">
                     <a href="{{ url_for('track') }}" class="btn btn-sm btn-light fw-semibold px-3 py-2" style="color: #398897;">
@@ -75,9 +75,9 @@
                         </div>
                     </div>
 
-                    <!-- Step 2: Location & Required Affected Device Tiles -->
+                    <!-- Step 2: Context-Smart Location, Onboarding Details, or Device Tiles -->
                     <div class="mb-2">
-                        <label class="form-label fw-bold mb-2" style="color: #398897;">
+                        <label class="form-label fw-bold mb-2" style="color: #398897;" id="step2Heading">
                             <span class="badge rounded-pill me-1" style="background-color: #398897;">2</span> Location &amp; Affected Device
                         </label>
                     </div>
@@ -101,22 +101,44 @@
                         </div>
                     </div>
 
-                    <!-- Required Interactive Device Tiles -->
-                    <div class="mb-4">
+                    <input type="text" name="selected_device" id="selectedDeviceInput" class="visually-hidden" required>
+
+                    <!-- Context A: HR Onboarding / Offboarding Details (Shown ONLY for Onboarding & Offboarding) -->
+                    <div id="onboardingDetailsSection" class="mb-4 p-3 rounded-3 border bg-light d-none">
+                        <div class="small fw-bold mb-2" style="color: #398897;">
+                            <i class="bi bi-person-lines-fill me-1"></i>Staff Onboarding / Offboarding Details
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Staff Full Name *</label>
+                                <input type="text" id="obStaffName" class="form-control form-control-sm" placeholder="e.g. Chinedu Okafor">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Job Role / Designation</label>
+                                <input type="text" id="obStaffRole" class="form-control form-control-sm" placeholder="e.g. Sales Representative">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Resumption or Exit Date</label>
+                                <input type="date" id="obTargetDate" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small fw-semibold mb-1">Work Tool Requirement</label>
+                                <select id="obDeviceNeed" class="form-select form-select-sm">
+                                    <option value="Accounts Only (Email & Odoo)">Accounts Only (Email &amp; Odoo)</option>
+                                    <option value="Laptop + Email & Odoo">Laptop + Email &amp; Odoo</option>
+                                    <option value="Official Phone / Tablet + Accounts">Official Phone / Tablet + Accounts</option>
+                                    <option value="Device Retrieval & Account Deactivation (Exit)">Device Retrieval &amp; Account Deactivation (Exit)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Context B: Physical Device Selection (Shown ONLY for Hardware, Network, Work Tools & General IT) -->
+                    <div id="deviceSelectionSection" class="mb-4">
                         <label class="form-label small fw-semibold mb-2">Which device has this issue? (Select one) *</label>
-                        <input type="text" name="selected_device" id="selectedDeviceInput" class="visually-hidden" required>
 
                         <div class="device-tile-grid">
-                            <!-- Option 1: Software / Account -->
-                            <button type="button" class="device-tile" data-device-val="NON_DEVICE">
-                                <span class="category-tile-icon"><i class="bi bi-cloud-check"></i></span>
-                                <div>
-                                    <div class="fw-semibold small lh-sm">Not Device-Specific</div>
-                                    <div class="text-muted" style="font-size: 0.72rem;">Google Sheets, Email, Odoo, or Account</div>
-                                </div>
-                            </button>
-
-                            <!-- Option 2: All Personal Devices Assigned in Snipe-IT (Laptop, Phone, Tablet) -->
+                            <!-- Personal Devices Assigned in Snipe-IT (Laptop, Phone, Tablet) -->
                             {% for dev in personal_assets %}
                             {% set cat_lower = dev['category'] | lower %}
                             {% set dev_icon = 'bi-phone' if ('phone' in cat_lower or 'mobile' in cat_lower) else ('bi-tablet' if 'tab' in cat_lower else 'bi-laptop') %}
@@ -129,7 +151,7 @@
                             </button>
                             {% endfor %}
 
-                            <!-- Option 3: Shared / Branch Devices Assigned to Staff's Location in Snipe-IT -->
+                            <!-- Shared / Branch Devices Assigned to Staff's Location in Snipe-IT -->
                             {% for dev in shared_assets %}
                             <button type="button" class="device-tile" data-device-val="{{ dev['identifier'] }}||Shared: {{ dev['label'] }}">
                                 <span class="category-tile-icon"><i class="bi bi-printer"></i></span>
@@ -140,7 +162,7 @@
                             </button>
                             {% endfor %}
 
-                            <!-- Option 4: Shared / Departmental Equipment (Zero-Stress Optional Tag) -->
+                            <!-- Shared / Departmental Equipment -->
                             <button type="button" class="device-tile" data-device-val="SHARED_UNLISTED">
                                 <span class="category-tile-icon"><i class="bi bi-hdd-network"></i></span>
                                 <div>
@@ -149,12 +171,21 @@
                                 </div>
                             </button>
 
-                            <!-- Option 5: Other Personal / Unlisted Device -->
+                            <!-- Other Personal / Unlisted Device -->
                             <button type="button" class="device-tile" data-device-val="MANUAL">
                                 <span class="category-tile-icon"><i class="bi bi-upc-scan"></i></span>
                                 <div>
                                     <div class="fw-semibold small lh-sm">Other / Enter Device Tag</div>
                                     <div class="text-muted" style="font-size: 0.72rem;">Type asset sticker if known</div>
+                                </div>
+                            </button>
+
+                            <!-- Not Device-Specific -->
+                            <button type="button" class="device-tile" data-device-val="NON_DEVICE">
+                                <span class="category-tile-icon"><i class="bi bi-cloud-check"></i></span>
+                                <div>
+                                    <div class="fw-semibold small lh-sm">Not Device-Specific</div>
+                                    <div class="text-muted" style="font-size: 0.72rem;">Software, network area, or general request</div>
                                 </div>
                             </button>
                         </div>
@@ -163,7 +194,7 @@
                             <i class="bi bi-exclamation-circle me-1"></i>Please select one of the options above before submitting.
                         </div>
 
-                        <!-- Shared Equipment Quick Picker (No Serial Number Required) -->
+                        <!-- Shared Equipment Quick Picker -->
                         <div id="sharedDeviceBox" class="row g-2 mt-2 p-2 rounded border bg-light d-none">
                             <div class="col-md-6">
                                 <label class="form-label small fw-semibold mb-1">Equipment Type *</label>
@@ -176,7 +207,7 @@
                                 </select>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label small fw-semibold mb-1">Asset Tag / Serial (Optional — leave blank if not visible)</label>
+                                <label class="form-label small fw-semibold mb-1">Asset Tag / Serial (Optional)</label>
                                 <input type="text" name="asset_tag" id="sharedAssetInput" class="form-control form-control-sm" placeholder="e.g. IDL-PRN-01 (Optional)" disabled>
                             </div>
                         </div>
@@ -207,9 +238,9 @@
                         </label>
                     </div>
 
-                    <!-- Context-Aware Quick Symptom Chips (Dynamically matches Step 1 Category) -->
+                    <!-- Context-Aware Quick Symptom Chips -->
                     <div class="mb-3" id="symptomHelperBox">
-                        <label class="form-label small fw-semibold mb-2" id="symptomHelperLabel">Quick Symptoms (Tap all that apply)</label>
+                        <label class="form-label small fw-semibold mb-2">Quick Options (Tap all that apply)</label>
                         <div class="symptom-chip-wrap" id="dynamicSymptomChips"></div>
                     </div>
 
@@ -308,6 +339,14 @@
 </div>
 
 <script>
+const NON_DEVICE_CATEGORIES = new Set([
+    "Odoo & Business Applications",
+    "Google Workspace / Email / Cloud Apps",
+    "Website & Digital Platforms (IDL / FarmFresh)",
+    "User Onboarding & Offboarding",
+    "Security & Access Control"
+]);
+
 const CATEGORY_SYMPTOMS = {
     "Network & Connectivity": {
         placeholder: "Mention your office area/room, whether Wi-Fi or cable is affected, and if others around you are offline...",
@@ -330,7 +369,7 @@ const CATEGORY_SYMPTOMS = {
         chips: ["Won't Power On / Battery", "Screen / Display Issue", "Keyboard / Trackpad Faulty", "Very Slow / Freezing", "Charger / Charging Port", "Printer / Scanner Jam or Offline", "Physical / Liquid Damage"]
     },
     "User Onboarding & Offboarding": {
-        placeholder: "Include the staff member's full name, role, branch, department, and resumption or exit date...",
+        placeholder: "Add any special permissions, reporting line, or handover notes...",
         chips: ["New Staff Email & Odoo Setup", "Laptop / Phone Allocation", "Staff Exit / Account Deactivation", "Branch / Department Transfer"]
     },
     "Work Tools & Device Deployment": {
@@ -349,11 +388,20 @@ const CATEGORY_SYMPTOMS = {
 
 const descField = document.getElementById('issueDescriptionBox');
 const chipsContainer = document.getElementById('dynamicSymptomChips');
+const deviceSection = document.getElementById('deviceSelectionSection');
+const onboardingSection = document.getElementById('onboardingDetailsSection');
+const step2Heading = document.getElementById('step2Heading');
+const deviceInput = document.getElementById('selectedDeviceInput');
+const sharedBox = document.getElementById('sharedDeviceBox');
+const sharedAssetInput = document.getElementById('sharedAssetInput');
+const manualBox = document.getElementById('manualAssetBox');
+const manualInput = document.getElementById('manualAssetInput');
+const deviceError = document.getElementById('deviceErrorMsg');
+const returnBox = document.getElementById('deviceReturnBox');
 
-function renderCategoryPrompts(categoryName) {
+function configureCategoryFlow(categoryName) {
     const config = CATEGORY_SYMPTOMS[categoryName] || CATEGORY_SYMPTOMS["General IT Support"];
     descField.placeholder = config.placeholder;
-    // Clear previous category symptom prefix when user switches category
     descField.value = descField.value.replace(/^\[Symptoms:.*?\]\s*/i, '');
     chipsContainer.innerHTML = '';
 
@@ -370,10 +418,38 @@ function renderCategoryPrompts(categoryName) {
         });
         chipsContainer.appendChild(btn);
     });
+
+    // Reset device selection tiles
+    document.querySelectorAll('.device-tile').forEach(t => t.classList.remove('active'));
+    deviceError.classList.add('d-none');
+    returnBox.classList.add('d-none');
+    sharedBox.classList.add('d-none');
+    sharedAssetInput.disabled = true;
+    manualBox.classList.add('d-none');
+    manualInput.disabled = true;
+
+    const isOnboarding = (categoryName === "User Onboarding & Offboarding");
+    const isNonDeviceCategory = NON_DEVICE_CATEGORIES.has(categoryName);
+
+    onboardingSection.classList.toggle('d-none', !isOnboarding);
+    document.getElementById('obStaffName').required = isOnboarding;
+
+    if (isNonDeviceCategory) {
+        // Automatically set to NON_DEVICE so user is never asked "Which device has this issue?"
+        deviceSection.classList.add('d-none');
+        deviceInput.value = 'NON_DEVICE';
+        step2Heading.innerHTML = isOnboarding
+            ? '<span class="badge rounded-pill me-1" style="background-color: #398897;">2</span> Location &amp; Staff Onboarding Details'
+            : '<span class="badge rounded-pill me-1" style="background-color: #398897;">2</span> Branch &amp; Department';
+    } else {
+        deviceSection.classList.remove('d-none');
+        deviceInput.value = '';
+        step2Heading.innerHTML = '<span class="badge rounded-pill me-1" style="background-color: #398897;">2</span> Location &amp; Affected Device';
+    }
 }
 
-// Initialize chips for the default first category on page load
-renderCategoryPrompts(document.getElementById('selectedCategoryInput').value);
+// Initialize on page load
+configureCategoryFlow(document.getElementById('selectedCategoryInput').value);
 
 // 1. Category Tiles
 document.querySelectorAll('.category-tile').forEach(function(tile) {
@@ -382,19 +458,11 @@ document.querySelectorAll('.category-tile').forEach(function(tile) {
         this.classList.add('active');
         const cat = this.getAttribute('data-category');
         document.getElementById('selectedCategoryInput').value = cat;
-        renderCategoryPrompts(cat);
+        configureCategoryFlow(cat);
     });
 });
 
-// 2. Required Device Tiles + Shared Picker + Return Switch
-const deviceInput = document.getElementById('selectedDeviceInput');
-const sharedBox = document.getElementById('sharedDeviceBox');
-const sharedAssetInput = document.getElementById('sharedAssetInput');
-const manualBox = document.getElementById('manualAssetBox');
-const manualInput = document.getElementById('manualAssetInput');
-const deviceError = document.getElementById('deviceErrorMsg');
-const returnBox = document.getElementById('deviceReturnBox');
-
+// 2. Device Tiles (Only active for hardware/network/tools categories)
 document.querySelectorAll('.device-tile').forEach(function(tile) {
     tile.addEventListener('click', function() {
         document.querySelectorAll('.device-tile').forEach(t => t.classList.remove('active'));
@@ -430,15 +498,30 @@ document.querySelectorAll('.device-tile').forEach(function(tile) {
     });
 });
 
+// 3. Submit Validation + Prepend Onboarding Summary Automatically
 document.getElementById('staffTicketForm').addEventListener('submit', function(e) {
-    if (!deviceInput.value) {
+    const currentCat = document.getElementById('selectedCategoryInput').value;
+
+    if (!NON_DEVICE_CATEGORIES.has(currentCat) && !deviceInput.value) {
         e.preventDefault();
         deviceError.classList.remove('d-none');
         deviceError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+    }
+
+    if (currentCat === "User Onboarding & Offboarding") {
+        const sName = document.getElementById('obStaffName').value.trim();
+        const sRole = document.getElementById('obStaffRole').value.trim();
+        const sDate = document.getElementById('obTargetDate').value;
+        const sTool = document.getElementById('obDeviceNeed').value;
+        const header = `Staff Name: ${sName}${sRole ? ' | Role: ' + sRole : ''}${sDate ? ' | Target Date: ' + sDate : ''} | Equipment: ${sTool}\n`;
+        if (!descField.value.startsWith('Staff Name:')) {
+            descField.value = header + descField.value;
+        }
     }
 });
 
-// 3. Color-Coded Urgency Pills
+// 4. Color-Coded Urgency Pills
 document.querySelectorAll('.urgency-pill').forEach(function(pill) {
     pill.addEventListener('click', function() {
         document.querySelectorAll('.urgency-pill').forEach(p => p.classList.remove('active'));

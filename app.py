@@ -2,7 +2,6 @@ import csv
 from datetime import datetime, time, timedelta
 from email.message import EmailMessage
 from functools import wraps
-import html
 import io
 import mimetypes
 import os
@@ -144,6 +143,8 @@ BOOTSTRAP_ADMIN_PASS = os.environ.get("BOOTSTRAP_ADMIN_PASS", "")
 # --- SNIPE-IT REST API CONFIGURATION ---
 SNIPEIT_URL = os.environ.get("SNIPEIT_URL", "").rstrip("/")
 SNIPEIT_API_TOKEN = os.environ.get("SNIPEIT_API_TOKEN", "")
+SNIPEIT_REPAIR_STATUS_ID = os.environ.get("SNIPEIT_REPAIR_STATUS_ID", "").strip()
+SNIPEIT_READY_STATUS_ID = os.environ.get("SNIPEIT_READY_STATUS_ID", "").strip()
 
 # --- EMAIL / SMTP CONFIGURATION ---
 MAIL_ENABLED = os.environ.get("MAIL_ENABLED", "False").lower() == "true"
@@ -271,6 +272,42 @@ def log_snipeit_maintenance(asset_tag_or_serial, title, notes, start_date):
     return False, f"Snipe-IT returned status {maint_resp.status_code}"
   except Exception as e:
     return False, str(e)
+
+
+def update_snipeit_asset_status(asset_tag_or_serial, status_id_str):
+  """Updates an asset's status label in Snipe-IT (e.g. In Repair vs Ready to Deploy)."""
+  if (
+      not SNIPEIT_URL
+      or not SNIPEIT_API_TOKEN
+      or not asset_tag_or_serial
+      or not status_id_str.isdigit()
+  ):
+    return False
+  try:
+    search_resp = requests.get(
+        f"{SNIPEIT_URL}/api/v1/hardware",
+        headers=snipeit_headers(),
+        params={"search": asset_tag_or_serial, "limit": 5},
+        timeout=4,
+    )
+    rows = (
+        search_resp.json().get("rows", [])
+        if search_resp.status_code == 200
+        else []
+    )
+    if not rows:
+      return False
+    asset_id = rows[0]["id"]
+    patch_resp = requests.patch(
+        f"{SNIPEIT_URL}/api/v1/hardware/{asset_id}",
+        headers=snipeit_headers(),
+        json={"status_id": int(status_id_str)},
+        timeout=4,
+    )
+    return patch_resp.status_code in (200, 201)
+  except Exception as e:
+    print(f"[Snipe-IT Status Sync Skipped] {e}")
+    return False
 
 
 def parse_dt(dt_str):
@@ -466,6 +503,11 @@ def init_db():
                 department TEXT NOT NULL,
                 asset_tag TEXT,
                 device_summary TEXT DEFAULT '',
+                is_device_return INTEGER DEFAULT 0,
+                intake_condition TEXT DEFAULT '',
+                charger_returned TEXT DEFAULT '',
+                loaner_asset_tag TEXT DEFAULT '',
+                bench_root_cause TEXT DEFAULT '',
                 category TEXT NOT NULL,
                 priority TEXT NOT NULL,
                 description TEXT NOT NULL,
@@ -578,6 +620,11 @@ def init_db():
 
     ticket_cols = {
         "device_summary": "TEXT DEFAULT ''",
+        "is_device_return": "INTEGER DEFAULT 0",
+        "intake_condition": "TEXT DEFAULT ''",
+        "charger_returned": "TEXT DEFAULT ''",
+        "loaner_asset_tag": "TEXT DEFAULT ''",
+        "bench_root_cause": "TEXT DEFAULT ''",
         "resolved_at": "TEXT DEFAULT ''",
         "attachment": "TEXT DEFAULT ''",
         "acknowledged_at": "TEXT DEFAULT ''",
@@ -631,7 +678,7 @@ def init_db():
     has_super = db.execute(
         "SELECT id FROM users WHERE role = 'super_admin' LIMIT 1"
     ).fetchone()
-    if not has_super:
+    if not has_super and BOOTSTRAP_ADMIN_PASS:
       now = datetime.now().strftime("%Y-%m-%d %H:%M")
       db.execute(
           """
@@ -927,14 +974,15 @@ def index():
     location = request.form.get("location", user["location"]).strip()
     department = request.form.get("department", user["department"]).strip()
 
-    # Handle Snipe-IT device dropdown OR manual tag/serial input OR non-device issue
     selected_device = request.form.get("selected_device", "").strip()
     manual_tag = request.form.get("asset_tag", "").strip().upper()
+    is_device_return = 1 if request.form.get("is_device_return") == "1" else 0
     device_summary = ""
 
     if selected_device == "NON_DEVICE":
       asset_tag = ""
       device_summary = "Non-Device / Cloud / Software Issue"
+      is_device_return = 0
     elif "||" in selected_device:
       asset_tag, device_summary = selected_device.split("||", 1)
       asset_tag = asset_tag.strip().upper()
@@ -971,10 +1019,10 @@ def index():
         """
             INSERT INTO tickets (
                 staff_name, staff_email, location, department, asset_tag,
-                device_summary, category, priority, description, attachment,
-                status, created_at, updated_at, resolved_at,
-                logged_after_hours, submitted_ip
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
+                device_summary, is_device_return, category, priority,
+                description, attachment, status, created_at, updated_at,
+                resolved_at, logged_after_hours, submitted_ip
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
         """,
         (
             staff_name,
@@ -983,6 +1031,7 @@ def index():
             department,
             asset_tag,
             device_summary,
+            is_device_return,
             category,
             priority,
             description,
@@ -1002,15 +1051,19 @@ def index():
     )
     db.commit()
 
+    if is_device_return and asset_tag:
+      update_snipeit_asset_status(asset_tag, SNIPEIT_REPAIR_STATUS_ID)
+
     sla_rule = get_sla_rule(category)
     admin_url = url_for("admin", _external=True)
+    return_flag_str = " [PHYSICAL DEVICE HANDOVER / RETURN TO IT]" if is_device_return else ""
     it_subject = (
-        f"[{ticket_code}] IDL IT Support — {category} ({priority} • {location})"
+        f"[{ticket_code}] IDL IT Support — {category} ({priority} • {location}){return_flag_str}"
     )
     it_thread_id = f"<{ticket_code.lower()}-it@idlgroup.com.ng>"
 
     it_text_body = (
-        f"New IT Support Ticket: {ticket_code}\n"
+        f"New IT Support Ticket: {ticket_code}{return_flag_str}\n"
         f"SLA Target: Ack in {sla_rule['ack_mins']} working mins | Resolve in"
         f" {sla_rule['res_hours']} working hrs\n"
         f"Staff: {staff_name} ({staff_email}) | {department} | {location}\n"
@@ -1757,11 +1810,17 @@ def sync_ticket_to_snipeit(ticket_id):
     )
     return redirect(url_for("admin"))
 
+  bench_details = (
+      f"\nIntake Condition: {t['intake_condition'] or 'N/A'}"
+      f"\nCharger Returned: {t['charger_returned'] or 'N/A'}"
+      f"\nLoaner Issued: {t['loaner_asset_tag'] or 'None'}"
+      f"\nBench Root Cause: {t['bench_root_cause'] or 'N/A'}"
+  )
   ok, msg = log_snipeit_maintenance(
       t["asset_tag"],
       f"[{t['ticket_code']}] {t['category']}",
-      f"Issue: {t['description']}\nResolution: {t['resolution_notes']}\nHandled"
-      f" by: {t['handled_by_name']}",
+      f"Issue: {t['description']}\nResolution: {t['resolution_notes']}"
+      f"{bench_details}\nHandled by: {t['handled_by_name']}",
       datetime.now().strftime("%Y-%m-%d"),
   )
   flash(msg, "success" if ok else "warning")
@@ -1780,6 +1839,11 @@ def update_ticket(ticket_id):
   is_routine = 1 if request.form.get("is_routine", "1") == "1" else 0
   approval_dependency = request.form.get("approval_dependency", "").strip()
   approval_ref = request.form.get("approval_ref", "").strip()
+
+  intake_condition = request.form.get("intake_condition", "").strip()
+  charger_returned = request.form.get("charger_returned", "").strip()
+  loaner_asset_tag = request.form.get("loaner_asset_tag", "").strip().upper()
+  bench_root_cause = request.form.get("bench_root_cause", "").strip()
 
   now_dt = datetime.now()
   now = now_dt.strftime("%Y-%m-%d %H:%M")
@@ -1893,12 +1957,19 @@ def update_ticket(ticket_id):
         if (ticket["status"] == "Resolved" and ticket["resolved_at"])
         else now
     )
+    if asset_tag:
+      update_snipeit_asset_status(asset_tag, SNIPEIT_READY_STATUS_ID)
   else:
     resolved_at = ""
 
   escalated_at = ticket["escalated_at"]
   if escalated_to and escalated_to != ticket["escalated_to"]:
     escalated_at = now
+
+  saved_intake = intake_condition or ticket["intake_condition"] or ""
+  saved_charger = charger_returned or ticket["charger_returned"] or ""
+  saved_loaner = loaner_asset_tag or ticket["loaner_asset_tag"] or ""
+  saved_root = bench_root_cause or ticket["bench_root_cause"] or ""
 
   latest_note = (
       resolution_notes if resolution_notes else ticket["resolution_notes"]
@@ -1911,7 +1982,9 @@ def update_ticket(ticket_id):
               acknowledged_by_email = ?, handled_by_name = ?, handled_by_email = ?,
               escalated_to = ?, escalated_at = ?, escalation_target_date = ?,
               is_routine = ?, hold_started_at = ?, total_hold_mins = ?,
-              approval_dependency = ?, approval_ref = ?, approval_proof = ?
+              approval_dependency = ?, approval_ref = ?, approval_proof = ?,
+              intake_condition = ?, charger_returned = ?, loaner_asset_tag = ?,
+              bench_root_cause = ?
           WHERE id = ?
       """,
       (
@@ -1934,6 +2007,10 @@ def update_ticket(ticket_id):
           saved_dep,
           saved_ref,
           saved_proof,
+          saved_intake,
+          saved_charger,
+          saved_loaner,
+          saved_root,
           ticket_id,
       ),
   )
@@ -1958,10 +2035,15 @@ def update_ticket(ticket_id):
       if escalated_to and escalated_to != ticket["escalated_to"]
       else ""
   )
+  loaner_suffix = (
+      f" [Loaner Issued: {loaner_asset_tag}]"
+      if loaner_asset_tag and loaner_asset_tag != (ticket["loaner_asset_tag"] or "")
+      else ""
+  )
   thread_msg = (
-      f"{resolution_notes}{hold_suffix}{esc_suffix}"
+      f"{resolution_notes}{hold_suffix}{esc_suffix}{loaner_suffix}"
       if resolution_notes
-      else f"Ticket status changed to {new_status}.{hold_suffix}{esc_suffix}"
+      else f"Ticket status changed to {new_status}.{hold_suffix}{esc_suffix}{loaner_suffix}"
   )
   db.execute(
       """
@@ -2286,6 +2368,11 @@ def export_csv():
       "Department",
       "Asset / Serial Number",
       "Device Summary",
+      "Physical Handover?",
+      "Intake Condition",
+      "Charger Returned",
+      "Loaner Asset Tag",
+      "Bench Root Cause",
       "Category",
       "Priority",
       "Logged After Hours?",
@@ -2322,6 +2409,11 @@ def export_csv():
         ev["department"],
         ev["asset_tag"],
         ev.get("device_summary", ""),
+        "Yes" if ev.get("is_device_return") else "No",
+        ev.get("intake_condition", ""),
+        ev.get("charger_returned", ""),
+        ev.get("loaner_asset_tag", ""),
+        ev.get("bench_root_cause", ""),
         ev["category"],
         ev["priority"],
         "Yes (Clock Paused)" if ev.get("logged_after_hours") else "No",
@@ -2359,7 +2451,7 @@ def export_csv():
 @app.route("/admin/export-pmc")
 @super_admin_required
 def export_pmc_pack():
-  """Super Admin Only: Exports individual or department-wide Appraisal Scorecard & Proof-Backed Audit Pack."""
+  """Super Admin Only: Exports individual or department-wide IT Performance & Proof-Backed Audit Pack."""
   handler_email = request.args.get("handler", "All").strip().lower()
   db = get_db()
   now_dt = datetime.now()
@@ -2470,11 +2562,13 @@ def export_pmc_pack():
   writer.writerow([])
 
   writer.writerow(["SECTION 2: ATTENDED TICKET AUDIT LOG (GROSS vs. VERIFIED HOLD vs. NET IT TIME)"])
-  writer.writerow(["Ticket ID", "Category", "Device", "Location", "Status", "Created At", "Acknowledged By", "Ack Mins", "Ack SLA", "Handled By", "Gross Hrs", "Verified Hold Hrs", "Net IT Hrs", "Res SLA", "Approval Dependency", "Proof Ref"])
+  writer.writerow(["Ticket ID", "Category", "Device", "Bench Root Cause", "Loaner Tag", "Location", "Status", "Created At", "Acknowledged By", "Ack Mins", "Ack SLA", "Handled By", "Gross Hrs", "Verified Hold Hrs", "Net IT Hrs", "Res SLA", "Approval Dependency", "Proof Ref"])
   for t in scoped_tickets:
     writer.writerow([
         t["ticket_code"], t["category"],
         t.get("device_summary") or t.get("asset_tag") or "Non-Device",
+        t.get("bench_root_cause", ""),
+        t.get("loaner_asset_tag", ""),
         t["location"], t["status"], t["created_at"],
         f"{t.get('acknowledged_by_name', '')} ({t.get('acknowledged_by_email', '')})".strip(" ()"),
         t["ack_mins_taken"] if t["ack_mins_taken"] is not None else "",

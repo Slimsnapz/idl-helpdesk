@@ -300,6 +300,10 @@
                                     <span class="fw-semibold">{{ t['category'] }}</span>
                                     <span class="badge {{ 'bg-danger' if t['priority'] == 'High' else ('bg-warning text-dark' if t['priority'] == 'Medium' else 'bg-secondary') }}">{{ t['priority'] }}</span>
 
+                                    {% if t.get('is_device_return') %}
+                                    <span class="badge" style="background-color: #68266C; color: #fff;"><i class="bi bi-box-arrow-in-down me-1"></i>Device Handover / Return</span>
+                                    {% endif %}
+
                                     {% if t['ack_status'] == 'Met' %}
                                     <span class="badge bg-success-subtle text-success border border-success-subtle">Ack Met ({{ t['ack_mins_taken'] }}m)</span>
                                     {% elif t['ack_status'] == 'Overdue Ack' %}
@@ -329,6 +333,9 @@
                                     <i class="bi bi-person me-1"></i><strong>{{ t['staff_name'] }}</strong> ({{ t['staff_email'] }}) • {{ t['department'] }} • <strong>{{ t['location'] }}</strong>
                                     {% if t['device_summary'] or t['asset_tag'] %}
                                     • <span class="text-dark"><i class="bi bi-laptop me-1"></i>{{ t['device_summary'] or t['asset_tag'] }}</span>
+                                    {% endif %}
+                                    {% if t.get('loaner_asset_tag') %}
+                                    • <span class="badge bg-info text-dark">Loaner: {{ t['loaner_asset_tag'] }}</span>
                                     {% endif %}
                                 </div>
                             </div>
@@ -452,6 +459,44 @@
                                         <button type="submit" class="btn btn-sm btn-ff-primary w-100">Post Update</button>
                                     </div>
                                 </div>
+
+                                <!-- Device Intake, Loaner Swap & Bench Triage Row -->
+                                {% if t['asset_tag'] or t.get('is_device_return') %}
+                                <div class="row g-2 mt-2 p-2 rounded border bg-light">
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold mb-1">Physical Condition (At Intake)</label>
+                                        <select name="intake_condition" class="form-select form-select-sm">
+                                            <option value="">-- Not Inspected --</option>
+                                            <option value="Good / Intact" {{ 'selected' if t.get('intake_condition') == 'Good / Intact' else '' }}>Good / Intact</option>
+                                            <option value="Minor Scratches / Wear" {{ 'selected' if t.get('intake_condition') == 'Minor Scratches / Wear' else '' }}>Minor Scratches / Wear</option>
+                                            <option value="Cracked Screen / Damaged Body" {{ 'selected' if t.get('intake_condition') == 'Cracked Screen / Damaged Body' else '' }}>Cracked / Damaged</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold mb-1">Charger / Accessories</label>
+                                        <select name="charger_returned" class="form-select form-select-sm">
+                                            <option value="">-- N/A --</option>
+                                            <option value="Charger Returned" {{ 'selected' if t.get('charger_returned') == 'Charger Returned' else '' }}>Charger Returned</option>
+                                            <option value="Device Only (No Charger)" {{ 'selected' if t.get('charger_returned') == 'Device Only (No Charger)' else '' }}>Device Only (No Charger)</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold mb-1">Loaner / Spare Asset Tag</label>
+                                        <input type="text" name="loaner_asset_tag" class="form-control form-control-sm" value="{{ t.get('loaner_asset_tag', '') }}" placeholder="e.g. IDL-SPARE-02">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold mb-1">Bench Root Cause</label>
+                                        <select name="bench_root_cause" class="form-select form-select-sm">
+                                            <option value="">-- Classify Finding --</option>
+                                            <option value="Software / OS / Profile Glitch" {{ 'selected' if t.get('bench_root_cause') == 'Software / OS / Profile Glitch' else '' }}>Software / OS / Profile Glitch</option>
+                                            <option value="Hardware Component Failure" {{ 'selected' if t.get('bench_root_cause') == 'Hardware Component Failure' else '' }}>Hardware Component Failure</option>
+                                            <option value="User Training / Settings" {{ 'selected' if t.get('bench_root_cause') == 'User Training / Settings' else '' }}>User Training / Settings</option>
+                                            <option value="Accidental / Physical Damage" {{ 'selected' if t.get('bench_root_cause') == 'Accidental / Physical Damage' else '' }}>Accidental / Physical Damage</option>
+                                            <option value="No Fault Found" {{ 'selected' if t.get('bench_root_cause') == 'No Fault Found' else '' }}>No Fault Found</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                {% endif %}
 
                                 <div id="holdBox{{ t['id'] }}" class="row g-2 mt-2 p-2 rounded border bg-light {{ '' if t['status'] == 'Pending Approval / Parts' else 'd-none' }}">
                                     <div class="col-12 small fw-bold text-primary">Audit Proof Required to Pause SLA Clock:</div>

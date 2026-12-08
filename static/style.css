@@ -197,6 +197,34 @@ body {
     color: #ffffff;
 }
 
+/* Guided Hardware Symptom Chips */
+.symptom-chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.symptom-chip {
+    border: 1px solid #CBD5E1;
+    background-color: #F8FAFC;
+    color: var(--text-main);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.symptom-chip:hover {
+    border-color: var(--idl-teal);
+    background-color: #ffffff;
+}
+.symptom-chip.active {
+    background-color: var(--idl-teal);
+    border-color: var(--idl-teal);
+    color: #ffffff;
+    font-weight: 600;
+}
+
 /* Clean Urgency Selector Pills (Matches IT Command Center Colors) */
 .urgency-grid {
     display: grid;

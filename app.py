@@ -529,6 +529,7 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 full_name TEXT NOT NULL,
                 email TEXT UNIQUE NOT NULL,
+                phone TEXT DEFAULT '',
                 password_hash TEXT NOT NULL,
                 location TEXT NOT NULL,
                 department TEXT NOT NULL,
@@ -543,6 +544,7 @@ def init_db():
                 ticket_code TEXT UNIQUE,
                 staff_name TEXT NOT NULL,
                 staff_email TEXT NOT NULL,
+                staff_phone TEXT DEFAULT '',
                 location TEXT NOT NULL,
                 department TEXT NOT NULL,
                 asset_tag TEXT,
@@ -662,7 +664,15 @@ def init_db():
             )
         """)
 
+    # Safe schema migrations for existing SQLite databases
+    existing_u = [
+        r["name"] for r in db.execute("PRAGMA table_info(users)").fetchall()
+    ]
+    if "phone" not in existing_u:
+      db.execute("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''")
+
     ticket_cols = {
+        "staff_phone": "TEXT DEFAULT ''",
         "device_summary": "TEXT DEFAULT ''",
         "is_device_return": "INTEGER DEFAULT 0",
         "intake_condition": "TEXT DEFAULT ''",
@@ -727,8 +737,8 @@ def init_db():
       db.execute(
           """
               INSERT OR IGNORE INTO users (
-                  full_name, email, password_hash, location, department, role, is_active, created_at
-              ) VALUES (?, ?, ?, 'Jos - Vom', 'IT Department', 'super_admin', 1, ?)
+                  full_name, email, phone, password_hash, location, department, role, is_active, created_at
+              ) VALUES (?, ?, '', ?, 'Jos - Vom', 'IT Department', 'super_admin', 1, ?)
           """,
           (
               BOOTSTRAP_ADMIN_NAME,
@@ -837,11 +847,20 @@ def register_staff():
   """Self-service registration for regular IDL staff (@idlgroup.com.ng) and auxiliary staff with assigned devices."""
   full_name = request.form["full_name"].strip()
   email = request.form["email"].strip().lower()
+  phone = request.form.get("phone", "").strip()
   password = request.form["password"]
   location = request.form["location"].strip()
   department = request.form["department"].strip()
   is_auxiliary = request.form.get("is_auxiliary") == "1"
   aux_id_or_tag = request.form.get("aux_id_or_tag", "").strip().upper()
+
+  if not phone:
+    flash(
+        "Please enter your Phone / WhatsApp number so IT Support can reach you"
+        " quickly.",
+        "danger",
+    )
+    return redirect(url_for("login"))
 
   if ENFORCE_IDL_DOMAIN and not email.endswith("@idlgroup.com.ng"):
     if not is_auxiliary:
@@ -885,12 +904,13 @@ def register_staff():
   now = datetime.now().strftime("%Y-%m-%d %H:%M")
   cur = db.execute(
       """
-          INSERT INTO users (full_name, email, password_hash, location, department, role, is_active, created_at)
-          VALUES (?, ?, ?, ?, ?, 'staff', 1, ?)
+          INSERT INTO users (full_name, email, phone, password_hash, location, department, role, is_active, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, 'staff', 1, ?)
       """,
       (
           display_name,
           email,
+          phone,
           generate_password_hash(password),
           location,
           department,
@@ -1015,6 +1035,9 @@ def index():
   if request.method == "POST":
     staff_name = user["full_name"]
     staff_email = user["email"]
+    staff_phone = request.form.get(
+        "staff_phone", user.get("phone", "")
+    ).strip()
     location = request.form.get("location", user["location"]).strip()
     department = request.form.get("department", user["department"]).strip()
 
@@ -1074,18 +1097,26 @@ def index():
       return redirect(url_for("index"))
 
     db = get_db()
+    # Save/update the user's phone number on their profile automatically
+    if staff_phone and staff_phone != (user.get("phone") or ""):
+      db.execute(
+          "UPDATE users SET phone = ? WHERE id = ?",
+          (staff_phone, user["id"]),
+      )
+
     cursor = db.execute(
         """
             INSERT INTO tickets (
-                staff_name, staff_email, location, department, asset_tag,
+                staff_name, staff_email, staff_phone, location, department, asset_tag,
                 device_summary, is_device_return, category, priority,
                 description, attachment, status, created_at, updated_at,
                 resolved_at, logged_after_hours, submitted_ip
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
         """,
         (
             staff_name,
             staff_email,
+            staff_phone,
             location,
             department,
             asset_tag,
@@ -1113,8 +1144,7 @@ def index():
     if is_device_return and asset_tag:
       update_snipeit_asset_status(asset_tag, SNIPEIT_REPAIR_STATUS_ID)
 
-    # Single clean email thread for the entire ticket lifecycle (no PCM SLA targets leaked)
-    track_url = url_for("track", _external=True)
+    # Single clean email thread for the entire ticket lifecycle
     admin_url = url_for("admin", _external=True)
     subject, root_msg_id = ticket_thread_headers(
         ticket_code, category, is_reply=False
@@ -1128,6 +1158,7 @@ def index():
     it_text_body = (
         f"New IT Support Ticket: {ticket_code}\n"
         f"Staff: {staff_name} ({staff_email})\n"
+        f"Phone / WhatsApp: {staff_phone or 'Not provided'}\n"
         f"Branch & Dept: {location} • {department}\n"
         f"Category: {category} | Urgency: {priority}\n"
         f"Device: {device_summary or asset_tag or 'Not Device-Specific'}\n"
@@ -1169,6 +1200,7 @@ def index():
       staff_user={
           "name": user["full_name"],
           "email": user["email"],
+          "phone": user.get("phone", ""),
           "location": user["location"],
           "department": user["department"],
           "role": user["role"],
@@ -1257,9 +1289,15 @@ def track_reply():
         ticket["ticket_code"], ticket["category"], is_reply=True
     )
     recipient = ticket["handled_by_email"] or IT_ALERT_EMAIL
+    phone_line = (
+        f"Phone / WhatsApp: {ticket['staff_phone']}\n"
+        if ticket["staff_phone"]
+        else ""
+    )
     followup_body = (
         f"Staff Follow-Up on Ticket {ticket['ticket_code']}:\n\n"
         f"From: {user['full_name']} ({user['email']})\n"
+        f"{phone_line}"
         f"Branch & Dept: {ticket['location']} • {ticket['department']}\n"
         f"Current Status: {ticket['status']}\n\n"
         f"Message:\n{followup_note}\n\n"
@@ -1273,7 +1311,10 @@ def track_reply():
         in_reply_to=root_msg_id,
     )
 
-    flash("Your follow-up note has been added and IT has been notified.", "success")
+    flash(
+        "Your follow-up note has been added and IT has been notified.",
+        "success",
+    )
     session["track_lookup"] = {"code": ticket_code, "email": user["email"]}
     return redirect(url_for("track"))
 
@@ -1675,9 +1716,9 @@ def admin():
 
   all_users = (
       db.execute(
-          "SELECT id, full_name, email, location, department, role, is_active,"
-          " created_at FROM users ORDER BY CASE role WHEN 'super_admin' THEN 0"
-          " WHEN 'it_staff' THEN 1 ELSE 2 END, full_name"
+          "SELECT id, full_name, email, phone, location, department, role,"
+          " is_active, created_at FROM users ORDER BY CASE role WHEN"
+          " 'super_admin' THEN 0 WHEN 'it_staff' THEN 1 ELSE 2 END, full_name"
       ).fetchall()
       if is_super_admin
       else []
@@ -1721,6 +1762,7 @@ def admin():
 def admin_create_user():
   full_name = request.form["full_name"].strip()
   email = request.form["email"].strip().lower()
+  phone = request.form.get("phone", "").strip()
   password = request.form["password"]
   location = request.form["location"].strip()
   department = request.form["department"].strip()
@@ -1737,12 +1779,13 @@ def admin_create_user():
   now = datetime.now().strftime("%Y-%m-%d %H:%M")
   db.execute(
       """
-          INSERT INTO users (full_name, email, password_hash, location, department, role, is_active, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+          INSERT INTO users (full_name, email, phone, password_hash, location, department, role, is_active, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
       """,
       (
           full_name,
           email,
+          phone,
           generate_password_hash(password),
           location,
           department,
@@ -2451,6 +2494,7 @@ def export_csv():
       "Ticket ID",
       "Staff Name",
       "Staff Email",
+      "Phone / WhatsApp",
       "Location",
       "Department",
       "Asset / Serial Number",
@@ -2492,6 +2536,7 @@ def export_csv():
         ev["ticket_code"],
         ev["staff_name"],
         ev["staff_email"],
+        ev.get("staff_phone", ""),
         ev["location"],
         ev["department"],
         ev["asset_tag"],

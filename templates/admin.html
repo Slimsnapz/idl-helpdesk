@@ -137,7 +137,6 @@
         <div class="tab-content">
             <!-- PANE 1: HELPDESK QUEUE & ANALYTICS -->
             <div class="tab-pane fade show active" id="paneQueue">
-                <!-- Larger Brand-Colored KPI Cards -->
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-xl-4">
                         <div class="kpi-tile kpi-teal h-100">
@@ -337,7 +336,11 @@
                                 </div>
 
                                 <div class="small text-muted">
-                                    <i class="bi bi-person me-1"></i><strong>{{ t['staff_name'] }}</strong> ({{ t['staff_email'] }}) • {{ t['department'] }} • <strong>{{ t['location'] }}</strong>
+                                    <i class="bi bi-person me-1"></i><strong>{{ t['staff_name'] }}</strong> ({{ t['staff_email'] }})
+                                    {% if t.get('staff_phone') %}
+                                    • <a href="tel:{{ t['staff_phone'] }}" class="text-decoration-none fw-semibold" style="color: #398897;"><i class="bi bi-telephone-fill me-1"></i>{{ t['staff_phone'] }}</a>
+                                    {% endif %}
+                                    • {{ t['department'] }} • <strong>{{ t['location'] }}</strong>
                                     {% if t['device_summary'] or t['asset_tag'] %}
                                     • <span class="text-dark"><i class="bi bi-laptop me-1"></i>{{ t['device_summary'] or t['asset_tag'] }}</span>
                                     {% endif %}
@@ -467,7 +470,6 @@
                                     </div>
                                 </div>
 
-                                <!-- Device Intake, Loaner Swap & Bench Triage Row -->
                                 {% if t['asset_tag'] or t.get('is_device_return') %}
                                 <div class="row g-2 mt-2 p-2 rounded border bg-light">
                                     <div class="col-md-3">
@@ -755,6 +757,10 @@
                             <input type="email" name="email" class="form-control form-control-sm" required>
                         </div>
                         <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">Phone</label>
+                            <input type="tel" name="phone" class="form-control form-control-sm" placeholder="0803...">
+                        </div>
+                        <div class="col-md-2">
                             <label class="form-label small fw-semibold mb-1">Password *</label>
                             <div class="input-group input-group-sm">
                                 <input type="password" name="password" id="newUserPass" class="form-control" minlength="6" required>
@@ -767,29 +773,30 @@
                                 {% for loc in locations %}<option value="{{ loc }}">{{ loc }}</option>{% endfor %}
                             </select>
                         </div>
-                        <div class="col-md-2">
+                        <div class="col-md-1">
                             <label class="form-label small fw-semibold mb-1">Role *</label>
                             <select name="role" class="form-select form-select-sm" required>
                                 <option value="staff">Staff</option>
-                                <option value="it_staff" selected>IT Support</option>
-                                <option value="super_admin">Super Admin</option>
+                                <option value="it_staff" selected>IT</option>
+                                <option value="super_admin">Admin</option>
                             </select>
                         </div>
                         <input type="hidden" name="department" value="IT Department">
-                        <div class="col-md-2">
-                            <button type="submit" class="btn btn-sm btn-ff-primary w-100">Add User</button>
+                        <div class="col-md-1">
+                            <button type="submit" class="btn btn-sm btn-ff-primary w-100">Add</button>
                         </div>
                     </form>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover align-middle small mb-0">
                             <thead class="table-light">
-                                <tr><th>Name</th><th>Email</th><th>Branch</th><th>Role</th><th>Status</th><th>Password &amp; Access</th></tr>
+                                <tr><th>Name</th><th>Email</th><th>Phone</th><th>Branch</th><th>Role</th><th>Status</th><th>Password &amp; Access</th></tr>
                             </thead>
                             <tbody>
                                 {% for u in all_users %}
                                 <tr>
                                     <td class="fw-semibold">{{ u['full_name'] }}</td>
                                     <td><code>{{ u['email'] }}</code></td>
+                                    <td>{{ u['phone'] or '-' }}</td>
                                     <td>{{ u['location'] }}</td>
                                     <td>
                                         <form method="POST" action="{{ url_for('admin_update_user_role', user_id=u['id']) }}" class="d-flex gap-1 m-0">

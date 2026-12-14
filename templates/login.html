@@ -4,7 +4,7 @@
     <!-- LEFT SIDE (7 cols on desktop): Full-Bleed Interactive Photo Slideshow Showcase -->
     <div class="col-lg-7">
         <div class="showcase-panel shadow-sm h-100 d-flex flex-column justify-content-between">
-            <!-- 6 Crisp, High-Visibility Slides (No Heavy Overlay Hiding the Photos!) -->
+            <!-- 6 Crisp, High-Visibility Slides -->
             <div class="showcase-slide active"
                  data-tag="INFRASTRUCTURE"
                  data-title="Enterprise Server &amp; Cloud Backbone"
@@ -41,7 +41,6 @@
                  data-sub="Proactive preventive maintenance and responsive employee support"
                  style="background-image: url('{{ url_for('static', filename='pexels-cottonbro-6804606.jpg') }}');"></div>
 
-            <!-- Subtle Edge Vignette ONLY at Top & Bottom so Photos Stay Bright -->
             <div class="showcase-vignette"></div>
 
             <!-- Top Floating Live Branch Network Bar -->
@@ -51,7 +50,6 @@
                         <i class="bi bi-broadcast-pin me-1" style="color: #56AF00;"></i>IDL 5-Branch Network Live
                     </span>
 
-                    <!-- Interactive Prev / Next Controls -->
                     <div class="d-flex align-items-center gap-2">
                         <button type="button" class="showcase-nav-btn" id="prevSlideBtn" aria-label="Previous photo">
                             <i class="bi bi-chevron-left"></i>
@@ -65,7 +63,6 @@
 
             <!-- Bottom Interactive Caption, Animated SVG Pulse & Clickable Photo Thumbnails -->
             <div class="showcase-ui p-3 p-md-4">
-                <!-- Animated SVG Pulse Strip -->
                 <div class="mb-3 px-3 py-2 rounded-3" style="background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16);">
                     <svg class="idl-network-svg w-100" viewBox="0 0 420 42" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path class="flow-line" d="M36 21 L156 21 L276 21 L384 21" stroke="#56AF00" stroke-width="2.2" stroke-linecap="round"/>
@@ -87,7 +84,6 @@
                     </svg>
                 </div>
 
-                <!-- Caption + Interactive Thumbnail Strip -->
                 <div class="p-3 rounded-4" style="background: rgba(15, 23, 42, 0.74); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,0.18);">
                     <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
                         <div>
@@ -98,7 +94,6 @@
                         <span class="badge bg-white bg-opacity-10 text-white border border-white border-opacity-25" id="showcaseCounter">1 / 6</span>
                     </div>
 
-                    <!-- Clickable Photo Thumbnails -->
                     <div class="showcase-thumbs">
                         <button type="button" class="showcase-thumb active" data-idx="0" style="background-image: url('{{ url_for('static', filename='pexels-cookiecutter-17489151.jpg') }}');"></button>
                         <button type="button" class="showcase-thumb" data-idx="1" style="background-image: url('{{ url_for('static', filename='christina-wocintechchat-com-m-6Dv3pe-JnSg-unsplash.jpg') }}');"></button>
@@ -115,7 +110,6 @@
     <!-- RIGHT SIDE (5 cols on desktop): Unified IDL Enterprise Service Desk + Welcome Back Auth Card -->
     <div class="col-lg-5">
         <div class="card shadow-sm h-100 overflow-hidden">
-            <!-- Stacked IDL Enterprise Service Desk Brand Header -->
             <div class="card-header-ff p-4">
                 <div class="d-flex align-items-center gap-3">
                     <div class="bg-white p-2 rounded-3 shadow-sm flex-shrink-0">
@@ -129,7 +123,6 @@
                 </div>
             </div>
 
-            <!-- Welcome Back Sign In / First-Time Sign Up Body -->
             <div class="card-body p-4 d-flex flex-column justify-content-center">
                 <div class="mb-3">
                     <h5 class="fw-bold mb-1" style="color: #398897;">Welcome Back</h5>
@@ -185,6 +178,10 @@
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold mb-1">Full Name *</label>
                                 <input type="text" name="full_name" class="form-control form-control-sm" placeholder="Enter your full name (e.g. Amina Yusuf)" required>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold mb-1">Phone / WhatsApp Number *</label>
+                                <input type="tel" name="phone" class="form-control form-control-sm" placeholder="e.g. 0803 123 4567" required>
                             </div>
                             <div class="mb-2">
                                 <label class="form-label small fw-semibold mb-1">Email Address *</label>
@@ -245,7 +242,6 @@
 </div>
 
 <script>
-// Password Show/Hide
 document.querySelectorAll('.toggle-pw').forEach(function(btn) {
     btn.addEventListener('click', function() {
         const input = document.getElementById(this.getAttribute('data-target'));
@@ -256,12 +252,10 @@ document.querySelectorAll('.toggle-pw').forEach(function(btn) {
     });
 });
 
-// Auxiliary Staff ID Toggle
 document.getElementById('auxCheck').addEventListener('change', function() {
     document.getElementById('auxIdBox').classList.toggle('d-none', !this.checked);
 });
 
-// Interactive 6-Photo Showcase Slideshow (Auto-play + Arrows + Clickable Thumbnails)
 (function() {
     const slides = document.querySelectorAll('.showcase-slide');
     const thumbs = document.querySelectorAll('.showcase-thumb');

@@ -1,7 +1,12 @@
-venv/
 .env
 *.db
+*.db-*
 *.sqlite3
+static/uploads/
+tmp/
 __pycache__/
-static/uploads/*
-!static/uploads/.gitkeep
+*.pyc
+*.bak*
+.venv/
+venv/
+tpl_bak/

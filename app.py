@@ -1,14 +1,16 @@
 import csv
-from datetime import datetime, time, timedelta
+from datetime import datetime, time as dt_time, timedelta
 from email.message import EmailMessage
 from functools import wraps
 import io
+import json
 import mimetypes
 import os
 import secrets
 import smtplib
 import sqlite3
 import threading
+import time
 from dotenv import load_dotenv
 from flask import Flask, Response, flash, g, redirect, render_template, request, session, url_for
 import requests
@@ -52,8 +54,8 @@ APPROVAL_DEPENDENCIES = [
 ]
 
 # --- OFFICIAL IDL WORKING HOURS (07:30 AM - 04:00 PM, MON-FRI = 8.5 hrs / 510 mins per business day) ---
-WORK_START = time(7, 30)
-WORK_END = time(16, 0)
+WORK_START = dt_time(7, 30)
+WORK_END = dt_time(16, 0)
 BUSINESS_DAY_HOURS = 8.5
 
 PMC_CATEGORY_SLAS = {
@@ -175,18 +177,40 @@ def ticket_thread_headers(ticket_code, category, is_reply=False):
   return subject, root_msg_id
 
 
+def _format_idl_subject(ticket_code, subject_text):
+  prefix = f"[{ticket_code}]" if ticket_code else ""
+  text = (subject_text or "").strip()
+  if prefix and not text.startswith(prefix):
+    return f"{prefix} {text}".strip()
+  return text
+
+
+_SNIPEIT_SESSION = requests.Session()
+_SNIPEIT_ASSET_CACHE = {}
+_SNIPEIT_CACHE_TTL = 60
+
+
 def snipeit_headers():
   return {
       "Authorization": f"Bearer {SNIPEIT_API_TOKEN}",
       "Accept": "application/json",
+      "User-Agent": "Mozilla/5.0 (IDL-Helpdesk/1.0)",
       "Content-Type": "application/json",
   }
 
 
 def fetch_staff_snipeit_assets(staff_email, branch_location=""):
   """Fetches personal devices checked out to staff_email AND shared devices assigned to their branch Location in Snipe-IT."""
+  cache_key = (
+      (staff_email or "").strip().lower(),
+      (branch_location or "").strip().lower(),
+  )
+  cached = _SNIPEIT_ASSET_CACHE.get(cache_key)
+  if cached and (time.time() - cached[0]) < _SNIPEIT_CACHE_TTL:
+    return cached[1]
   result = {"personal": [], "shared": []}
   if not SNIPEIT_URL or not SNIPEIT_API_TOKEN:
+    _SNIPEIT_ASSET_CACHE[cache_key] = (time.time(), result)
     return result
 
   def _format_asset(item):
@@ -211,11 +235,11 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
 
   try:
     if staff_email:
-      u_resp = requests.get(
+      u_resp = _SNIPEIT_SESSION.get(
           f"{SNIPEIT_URL}/api/v1/users",
           headers=snipeit_headers(),
           params={"search": staff_email, "limit": 5},
-          timeout=3,
+          timeout=10,
       )
       if u_resp.status_code == 200:
         matched_user = next(
@@ -228,10 +252,10 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
             None,
         )
         if matched_user:
-          a_resp = requests.get(
+          a_resp = _SNIPEIT_SESSION.get(
               f"{SNIPEIT_URL}/api/v1/users/{matched_user['id']}/assets",
               headers=snipeit_headers(),
-              timeout=3,
+              timeout=10,
           )
           if a_resp.status_code == 200:
             result["personal"] = [
@@ -240,11 +264,11 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
             ]
 
     if branch_location:
-      loc_resp = requests.get(
+      loc_resp = _SNIPEIT_SESSION.get(
           f"{SNIPEIT_URL}/api/v1/locations",
           headers=snipeit_headers(),
           params={"search": branch_location, "limit": 5},
-          timeout=3,
+          timeout=10,
       )
       if loc_resp.status_code == 200:
         matched_loc = next(
@@ -257,11 +281,11 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
             None,
         )
         if matched_loc:
-          hw_resp = requests.get(
+          hw_resp = _SNIPEIT_SESSION.get(
               f"{SNIPEIT_URL}/api/v1/hardware",
               headers=snipeit_headers(),
               params={"location_id": matched_loc["id"], "limit": 25},
-              timeout=3,
+              timeout=10,
           )
           if hw_resp.status_code == 200:
             personal_ids = {p["id"] for p in result["personal"]}
@@ -275,6 +299,7 @@ def fetch_staff_snipeit_assets(staff_email, branch_location=""):
   except Exception as e:
     print(f"[Snipe-IT Lookup Skipped] {e}")
 
+  _SNIPEIT_ASSET_CACHE[cache_key] = (time.time(), result)
   return result
 
 
@@ -283,11 +308,11 @@ def log_snipeit_maintenance(asset_tag_or_serial, title, notes, start_date):
   if not SNIPEIT_URL or not SNIPEIT_API_TOKEN or not asset_tag_or_serial:
     return False, "Snipe-IT API not configured in .env"
   try:
-    search_resp = requests.get(
+    search_resp = _SNIPEIT_SESSION.get(
         f"{SNIPEIT_URL}/api/v1/hardware",
         headers=snipeit_headers(),
         params={"search": asset_tag_or_serial, "limit": 5},
-        timeout=4,
+        timeout=11,
     )
     rows = (
         search_resp.json().get("rows", [])
@@ -298,7 +323,7 @@ def log_snipeit_maintenance(asset_tag_or_serial, title, notes, start_date):
       return False, f"No Snipe-IT asset matched '{asset_tag_or_serial}'"
 
     asset_id = rows[0]["id"]
-    maint_resp = requests.post(
+    maint_resp = _SNIPEIT_SESSION.post(
         f"{SNIPEIT_URL}/api/v1/maintenances",
         headers=snipeit_headers(),
         json={
@@ -309,7 +334,7 @@ def log_snipeit_maintenance(asset_tag_or_serial, title, notes, start_date):
             "completion_date": start_date,
             "notes": notes,
         },
-        timeout=4,
+        timeout=11,
     )
     if maint_resp.status_code in (200, 201):
       return True, f"Logged maintenance on Snipe-IT asset #{asset_id}"
@@ -328,11 +353,11 @@ def update_snipeit_asset_status(asset_tag_or_serial, status_id_str):
   ):
     return False
   try:
-    search_resp = requests.get(
+    search_resp = _SNIPEIT_SESSION.get(
         f"{SNIPEIT_URL}/api/v1/hardware",
         headers=snipeit_headers(),
         params={"search": asset_tag_or_serial, "limit": 5},
-        timeout=4,
+        timeout=11,
     )
     rows = (
         search_resp.json().get("rows", [])
@@ -342,11 +367,11 @@ def update_snipeit_asset_status(asset_tag_or_serial, status_id_str):
     if not rows:
       return False
     asset_id = rows[0]["id"]
-    patch_resp = requests.patch(
+    patch_resp = _SNIPEIT_SESSION.patch(
         f"{SNIPEIT_URL}/api/v1/hardware/{asset_id}",
         headers=snipeit_headers(),
         json={"status_id": int(status_id_str)},
-        timeout=4,
+        timeout=11,
     )
     return patch_resp.status_code in (200, 201)
   except Exception as e:
@@ -535,6 +560,7 @@ def init_db():
                 department TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT 'staff',
                 is_active INTEGER NOT NULL DEFAULT 1,
+                has_seen_tutorial INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             )
         """)
@@ -579,7 +605,9 @@ def init_db():
                 total_hold_mins REAL DEFAULT 0.0,
                 approval_dependency TEXT DEFAULT '',
                 approval_ref TEXT DEFAULT '',
-                approval_proof TEXT DEFAULT ''
+                approval_proof TEXT DEFAULT '',
+                request_type TEXT DEFAULT 'ticket',
+                payload_json TEXT DEFAULT ''
             )
         """)
     db.execute("""
@@ -670,6 +698,11 @@ def init_db():
     ]
     if "phone" not in existing_u:
       db.execute("ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''")
+    if "has_seen_tutorial" not in existing_u:
+      db.execute(
+          "ALTER TABLE users ADD COLUMN has_seen_tutorial INTEGER NOT NULL"
+          " DEFAULT 0"
+      )
 
     ticket_cols = {
         "staff_phone": "TEXT DEFAULT ''",
@@ -698,6 +731,8 @@ def init_db():
         "approval_dependency": "TEXT DEFAULT ''",
         "approval_ref": "TEXT DEFAULT ''",
         "approval_proof": "TEXT DEFAULT ''",
+        "request_type": "TEXT DEFAULT 'ticket'",
+        "payload_json": "TEXT DEFAULT ''",
     }
     existing_t = [
         r["name"] for r in db.execute("PRAGMA table_info(tickets)").fetchall()
@@ -762,20 +797,30 @@ def current_user():
   return dict(user) if user else None
 
 
-def login_required(f):
+ALLOWED_HR_ROLES = {"it_staff", "it support", "super_admin", "super admin"}
+HR_DEPARTMENTS = {"Human Resources"}
 
+
+def _can_manage_hr_requests():
+  u = current_user()
+  if not u:
+    return False
+  role = (u.get("role") or "").strip().lower()
+  dept = (u.get("department") or "").strip()
+  return (role in ALLOWED_HR_ROLES) or (dept in HR_DEPARTMENTS)
+
+
+def login_required(f):
   @wraps(f)
   def decorated_function(*args, **kwargs):
     if not current_user():
       flash("Please sign in to access the IDL IT Helpdesk.", "warning")
       return redirect(url_for("login"))
     return f(*args, **kwargs)
-
   return decorated_function
 
 
 def it_staff_required(f):
-
   @wraps(f)
   def decorated_function(*args, **kwargs):
     u = current_user()
@@ -783,12 +828,10 @@ def it_staff_required(f):
       flash("Access restricted to authorized IT Support personnel.", "danger")
       return redirect(url_for("login"))
     return f(*args, **kwargs)
-
   return decorated_function
 
 
 def super_admin_required(f):
-
   @wraps(f)
   def decorated_function(*args, **kwargs):
     u = current_user()
@@ -796,8 +839,44 @@ def super_admin_required(f):
       flash("Access restricted to Super Admin privileges.", "danger")
       return redirect(url_for("admin"))
     return f(*args, **kwargs)
-
   return decorated_function
+
+
+def hr_access_required(f):
+  @wraps(f)
+  def decorated_function(*args, **kwargs):
+    if not _can_manage_hr_requests():
+      flash(
+          "Access restricted to Human Resources, IT Support, or Super Admin.",
+          "danger",
+      )
+      return redirect(url_for("index"))
+    return f(*args, **kwargs)
+  return decorated_function
+
+
+@app.context_processor
+def inject_portal_flags():
+  show_tutorial = False
+  u = current_user()
+  if u:
+    show_tutorial = (u.get("has_seen_tutorial") or 0) == 0
+  return {
+      "show_tutorial": show_tutorial,
+      "can_manage_hr_requests": _can_manage_hr_requests(),
+  }
+
+
+@app.route("/api/tutorial-seen", methods=["POST"])
+@login_required
+def tutorial_seen():
+  u = current_user()
+  db = get_db()
+  db.execute(
+      "UPDATE users SET has_seen_tutorial = 1 WHERE id = ?", (u["id"],)
+  )
+  db.commit()
+  return ("", 204)
 
 
 @app.errorhandler(413)
@@ -844,7 +923,6 @@ def login():
 
 @app.route("/register", methods=["POST"])
 def register_staff():
-  """Self-service registration for regular IDL staff (@idlgroup.com.ng) and auxiliary staff with assigned devices."""
   full_name = request.form["full_name"].strip()
   email = request.form["email"].strip().lower()
   phone = request.form.get("phone", "").strip()
@@ -1024,7 +1102,7 @@ def reset_password(token):
   return render_template("reset_password.html", email=reset_data["email"])
 
 
-# --- STAFF PORTAL ROUTES ---
+# --- STAFF PORTAL & HR LIFECYCLE ROUTES ---
 
 
 @app.route("/", methods=["GET", "POST"])
@@ -1081,6 +1159,28 @@ def index():
     after_hours_flag = 0 if is_within_working_hours(now_dt) else 1
     client_ip = request.headers.get("X-Forwarded-For", request.remote_addr or "")
 
+    request_type = "ticket"
+    payload_data = {}
+    if category == "User Onboarding & Offboarding" and _can_manage_hr_requests():
+      hr_mode = request.form.get("hr_mode", "onboarding").strip().lower()
+      request_type = "offboarding" if hr_mode == "offboarding" else "onboarding"
+      if request_type == "onboarding":
+        payload_data = {
+            "personal_email": request.form.get("hr_personal_email", "").strip(),
+            "odoo_reference_user": request.form.get("hr_odoo_ref", "").strip(),
+            "hardware_items": request.form.getlist("hr_hardware"),
+            "create_email": 1 if request.form.get("hr_create_email") else 0,
+            "create_odoo": 1 if request.form.get("hr_create_odoo") else 0,
+        }
+      else:
+        payload_data = {
+            "work_email": request.form.get("hr_work_email", "").strip(),
+            "hr_requester": request.form.get("hr_requester", "").strip(),
+            "deactivate_email": 1 if request.form.get("hr_deact_email") else 0,
+            "deactivate_odoo": 1 if request.form.get("hr_deact_odoo") else 0,
+            "assets_checked_in": 1 if request.form.get("hr_assets_returned") else 0,
+        }
+
     if location not in IDL_LOCATIONS or department not in IDL_DEPARTMENTS:
       flash("Please select a valid Location and Department.", "danger")
       return redirect(url_for("index"))
@@ -1097,7 +1197,6 @@ def index():
       return redirect(url_for("index"))
 
     db = get_db()
-    # Save/update the user's phone number on their profile automatically
     if staff_phone and staff_phone != (user.get("phone") or ""):
       db.execute(
           "UPDATE users SET phone = ? WHERE id = ?",
@@ -1110,8 +1209,8 @@ def index():
                 staff_name, staff_email, staff_phone, location, department, asset_tag,
                 device_summary, is_device_return, category, priority,
                 description, attachment, status, created_at, updated_at,
-                resolved_at, logged_after_hours, submitted_ip
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?)
+                resolved_at, logged_after_hours, submitted_ip, request_type, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, '', ?, ?, ?, ?)
         """,
         (
             staff_name,
@@ -1130,6 +1229,8 @@ def index():
             now,
             after_hours_flag,
             client_ip,
+            request_type,
+            json.dumps(payload_data) if payload_data else "",
         ),
     )
 
@@ -1144,7 +1245,6 @@ def index():
     if is_device_return and asset_tag:
       update_snipeit_asset_status(asset_tag, SNIPEIT_REPAIR_STATUS_ID)
 
-    # Single clean email thread for the entire ticket lifecycle
     admin_url = url_for("admin", _external=True)
     subject, root_msg_id = ticket_thread_headers(
         ticket_code, category, is_reply=False
@@ -1154,6 +1254,9 @@ def index():
         if is_device_return
         else ""
     )
+    hr_line = (
+        f"HR Payload: {json.dumps(payload_data)}\n" if payload_data else ""
+    )
 
     it_text_body = (
         f"New IT Support Ticket: {ticket_code}\n"
@@ -1162,7 +1265,7 @@ def index():
         f"Branch & Dept: {location} • {department}\n"
         f"Category: {category} | Urgency: {priority}\n"
         f"Device: {device_summary or asset_tag or 'Not Device-Specific'}\n"
-        f"{return_line}\n"
+        f"{return_line}{hr_line}\n"
         f"Issue Details:\n{description}\n\n"
         f"Manage Ticket: {admin_url}\n"
     )
@@ -1211,6 +1314,165 @@ def index():
       locations=IDL_LOCATIONS,
       departments=IDL_DEPARTMENTS,
       categories=IDL_CATEGORIES,
+  )
+
+
+@app.route("/onboarding", methods=["GET", "POST"])
+@login_required
+@hr_access_required
+def onboarding():
+  if request.method == "POST":
+    full_name = request.form.get("full_name", "").strip()
+    department = request.form.get("department", "").strip()
+    job_role = request.form.get("job_role", "").strip()
+    employment_date = request.form.get("employment_date", "").strip()
+    personal_email = request.form.get("personal_email", "").strip()
+    phone = request.form.get("phone", "").strip()
+    location = request.form.get("location", "").strip()
+    odoo_ref = request.form.get("odoo_reference_user", "").strip()
+    hw_items = request.form.getlist("hardware_items")
+    hw_qty = request.form.get("hardware_qty", "0").strip()
+    hw_notes = request.form.get("hardware_notes", "").strip()
+    create_email = 1 if request.form.get("create_email") else 0
+    create_odoo = 1 if request.form.get("create_odoo") else 0
+
+    if not (
+        full_name and department and job_role and employment_date and personal_email
+    ):
+      flash("Please fill in all required onboarding fields.", "danger")
+      return redirect(url_for("onboarding"))
+
+    payload = {
+        "job_role": job_role,
+        "employment_date": employment_date,
+        "personal_email": personal_email,
+        "odoo_reference_user": odoo_ref,
+        "create_email": create_email,
+        "create_odoo": create_odoo,
+        "hardware_items": hw_items,
+        "hardware_qty": hw_qty,
+        "hardware_notes": hw_notes,
+    }
+    summary = (
+        f"Role: {job_role} | Start: {employment_date} | Personal:"
+        f" {personal_email} | Odoo Ref: {odoo_ref or 'N/A'} |"
+        f" Email={create_email}, Odoo={create_odoo} | Hardware:"
+        f" {', '.join(hw_items) if hw_items else 'None'} (Qty: {hw_qty}) |"
+        f" {hw_notes}"
+    )
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn = get_db()
+    cur = conn.execute(
+        """INSERT INTO tickets (ticket_code, staff_name, staff_email, staff_phone, location, department,
+           category, priority, description, status, created_at, updated_at, request_type, payload_json)
+           VALUES ('', ?, ?, ?, ?, ?, 'User Onboarding & Offboarding', 'Normal', ?, 'Open', ?, ?, 'onboarding', ?)""",
+        (
+            full_name,
+            personal_email,
+            phone,
+            location,
+            department,
+            summary,
+            now_str,
+            now_str,
+            json.dumps(payload),
+        ),
+    )
+    row_id = cur.lastrowid
+    code = f"IDL-{1000 + row_id}"
+    conn.execute(
+        "UPDATE tickets SET ticket_code = ? WHERE id = ?", (code, row_id)
+    )
+    conn.commit()
+
+    subject = _format_idl_subject(
+        code, f"Onboarding Request — {full_name} ({department})"
+    )
+    alert_to = IT_ALERT_EMAIL or SMTP_USER
+    if alert_to:
+      send_email_async(alert_to, subject, summary)
+    flash(f"Onboarding request {code} submitted to IT Support.", "success")
+    return redirect(url_for("track"))
+
+  return render_template(
+      "onboarding.html", locations=IDL_LOCATIONS, departments=IDL_DEPARTMENTS
+  )
+
+
+@app.route("/offboarding", methods=["GET", "POST"])
+@login_required
+@hr_access_required
+def offboarding():
+  if request.method == "POST":
+    full_name = request.form.get("full_name", "").strip()
+    work_email = request.form.get("work_email", "").strip()
+    department = request.form.get("department", "").strip()
+    last_day = request.form.get("last_working_day", "").strip()
+    location = request.form.get("location", "").strip()
+    hr_req = request.form.get("hr_requester", "").strip()
+    deact_email = 1 if request.form.get("deactivate_email") else 0
+    deact_odoo = 1 if request.form.get("deactivate_odoo") else 0
+    checked_in = 1 if request.form.get("assets_checked_in") else 0
+    notes = request.form.get("notes", "").strip()
+
+    if not (full_name and work_email and department and last_day):
+      flash("Please fill in all required offboarding fields.", "danger")
+      return redirect(url_for("offboarding"))
+    if not (deact_email or deact_odoo or checked_in or notes):
+      flash(
+          "Select at least one deactivation or asset recovery action.", "danger"
+      )
+      return redirect(url_for("offboarding"))
+
+    payload = {
+        "work_email": work_email,
+        "last_working_day": last_day,
+        "hr_requester": hr_req,
+        "deactivate_email": deact_email,
+        "deactivate_odoo": deact_odoo,
+        "assets_checked_in": checked_in,
+        "notes": notes,
+    }
+    summary = (
+        f"Leaver: {full_name} ({work_email}) | Last Day: {last_day} | HR:"
+        f" {hr_req or 'N/A'} | EmailOff={deact_email}, OdooOff={deact_odoo},"
+        f" AssetsReturned={checked_in} | {notes}"
+    )
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    conn = get_db()
+    cur = conn.execute(
+        """INSERT INTO tickets (ticket_code, staff_name, staff_email, staff_phone, location, department,
+           category, priority, description, status, created_at, updated_at, request_type, payload_json)
+           VALUES ('', ?, ?, '', ?, ?, 'User Onboarding & Offboarding', 'High', ?, 'Open', ?, ?, 'offboarding', ?)""",
+        (
+            full_name,
+            work_email,
+            location,
+            department,
+            summary,
+            now_str,
+            now_str,
+            json.dumps(payload),
+        ),
+    )
+    row_id = cur.lastrowid
+    code = f"IDL-{1000 + row_id}"
+    conn.execute(
+        "UPDATE tickets SET ticket_code = ? WHERE id = ?", (code, row_id)
+    )
+    conn.commit()
+
+    subject = _format_idl_subject(
+        code, f"Offboarding & Deactivation — {full_name} ({work_email})"
+    )
+    alert_to = IT_ALERT_EMAIL or SMTP_USER
+    if alert_to:
+      send_email_async(alert_to, subject, summary)
+    flash(f"Offboarding request {code} submitted to IT Support.", "success")
+    return redirect(url_for("track"))
+
+  return render_template(
+      "offboarding.html", locations=IDL_LOCATIONS, departments=IDL_DEPARTMENTS
   )
 
 
@@ -1283,7 +1545,6 @@ def track_reply():
     )
     db.commit()
 
-    # Notify IT Support in the exact same Gmail thread when a staff member sends a follow-up
     admin_url = url_for("admin", _external=True)
     subject, root_msg_id = ticket_thread_headers(
         ticket["ticket_code"], ticket["category"], is_reply=True
@@ -2106,7 +2367,7 @@ def update_ticket(ticket_id):
   )
   db.execute(
       """
-          UPDATE tickets 
+          UPDATE tickets
           SET status = ?, asset_tag = ?, resolution_notes = ?, updated_at = ?,
               resolved_at = ?, acknowledged_at = ?, acknowledged_by_name = ?,
               acknowledged_by_email = ?, handled_by_name = ?, handled_by_email = ?,
@@ -2167,13 +2428,17 @@ def update_ticket(ticket_id):
   )
   loaner_suffix = (
       f" [Loaner Issued: {loaner_asset_tag}]"
-      if loaner_asset_tag and loaner_asset_tag != (ticket["loaner_asset_tag"] or "")
+      if loaner_asset_tag
+      and loaner_asset_tag != (ticket["loaner_asset_tag"] or "")
       else ""
   )
   thread_msg = (
       f"{resolution_notes}{hold_suffix}{esc_suffix}{loaner_suffix}"
       if resolution_notes
-      else f"Ticket status changed to {new_status}.{hold_suffix}{esc_suffix}{loaner_suffix}"
+      else (
+          f"Ticket status changed to {new_status}."
+          f"{hold_suffix}{esc_suffix}{loaner_suffix}"
+      )
   )
   db.execute(
       """
@@ -2222,7 +2487,6 @@ def update_ticket(ticket_id):
 
   db.commit()
 
-  # Reply inside the exact same Gmail conversation thread
   track_url = url_for("track", _external=True)
   staff_subject, root_msg_id = ticket_thread_headers(
       ticket["ticket_code"], ticket["category"], is_reply=True
@@ -2678,11 +2942,22 @@ def export_pmc_pack():
 
   output = io.StringIO()
   writer = csv.writer(output)
-  writer.writerow(["INTEGRATED DAIRIES LIMITED (IDL) — IT PERFORMANCE & AUDIT REPORT"])
-  writer.writerow(["Staff Member:", subject_name, "Email:", subject_email, "Working Hours:", "Mon-Fri 07:30 - 16:00"])
+  writer.writerow(
+      ["INTEGRATED DAIRIES LIMITED (IDL) — IT PERFORMANCE & AUDIT REPORT"]
+  )
+  writer.writerow([
+      "Staff Member:",
+      subject_name,
+      "Email:",
+      subject_email,
+      "Working Hours:",
+      "Mon-Fri 07:30 - 16:00",
+  ])
   writer.writerow(["Generated At:", now_dt.strftime("%Y-%m-%d %H:%M")])
   writer.writerow([])
-  writer.writerow(["SECTION 1: EXECUTIVE KPI SUMMARY (WORKING HOURS & NET OF VERIFIED APPROVAL HOLDS)"])
+  writer.writerow([
+      "SECTION 1: EXECUTIVE KPI SUMMARY (WORKING HOURS & NET OF VERIFIED APPROVAL HOLDS)"
+  ])
   writer.writerow(["KPI Metric", "Benchmark Target", "Actual Performance", "Sample Size"])
   writer.writerow(["Helpdesk Acknowledgement SLA Compliance", ">= 90%", f"{ack_pct}%", f"{len(acked)} acknowledged tickets"])
   writer.writerow(["Routine Incident Resolution SLA Compliance", ">= 85%", f"{res_pct}%", f"{len(routine_res)} routine resolved tickets"])
@@ -2693,15 +2968,39 @@ def export_pmc_pack():
   writer.writerow(["Vendor & Cybrosis Escalation Records", "100% Tracked", len(vendor_issues), "Vendor log entries"])
   writer.writerow([])
 
-  writer.writerow(["SECTION 2: ATTENDED TICKET AUDIT LOG (GROSS vs. VERIFIED HOLD vs. NET IT TIME)"])
-  writer.writerow(["Ticket ID", "Category", "Device", "Bench Root Cause", "Loaner Tag", "Location", "Status", "Created At", "Acknowledged By", "Ack Mins", "Ack SLA", "Handled By", "Gross Hrs", "Verified Hold Hrs", "Net IT Hrs", "Res SLA", "Approval Dependency", "Proof Ref"])
+  writer.writerow([
+      "SECTION 2: ATTENDED TICKET AUDIT LOG (GROSS vs. VERIFIED HOLD vs. NET IT TIME)"
+  ])
+  writer.writerow([
+      "Ticket ID",
+      "Category",
+      "Device",
+      "Bench Root Cause",
+      "Loaner Tag",
+      "Location",
+      "Status",
+      "Created At",
+      "Acknowledged By",
+      "Ack Mins",
+      "Ack SLA",
+      "Handled By",
+      "Gross Hrs",
+      "Verified Hold Hrs",
+      "Net IT Hrs",
+      "Res SLA",
+      "Approval Dependency",
+      "Proof Ref",
+  ])
   for t in scoped_tickets:
     writer.writerow([
-        t["ticket_code"], t["category"],
+        t["ticket_code"],
+        t["category"],
         t.get("device_summary") or t.get("asset_tag") or "Non-Device",
         t.get("bench_root_cause", ""),
         t.get("loaner_asset_tag", ""),
-        t["location"], t["status"], t["created_at"],
+        t["location"],
+        t["status"],
+        t["created_at"],
         f"{t.get('acknowledged_by_name', '')} ({t.get('acknowledged_by_email', '')})".strip(" ()"),
         t["ack_mins_taken"] if t["ack_mins_taken"] is not None else "",
         t["ack_status"],
@@ -2715,13 +3014,28 @@ def export_pmc_pack():
     ])
   writer.writerow([])
 
-  writer.writerow(["SECTION 3: PROOF-BACKED APPROVAL / FINANCE / PARTS DELAY AUDIT LOG"])
-  writer.writerow(["Ticket ID", "Approving Authority / Dependency", "Memo / Email / PO Proof Reference", "Proof Attachment", "Paused At", "Resumed At", "Working Mins Held", "Paused By", "Resumed By"])
+  writer.writerow([
+      "SECTION 3: PROOF-BACKED APPROVAL / FINANCE / PARTS DELAY AUDIT LOG"
+  ])
+  writer.writerow([
+      "Ticket ID",
+      "Approving Authority / Dependency",
+      "Memo / Email / PO Proof Reference",
+      "Proof Attachment",
+      "Paused At",
+      "Resumed At",
+      "Working Mins Held",
+      "Paused By",
+      "Resumed By",
+  ])
   for h in hold_logs:
     writer.writerow([
-        h["ticket_code"], h["dependency_type"], h["reference_note"],
+        h["ticket_code"],
+        h["dependency_type"],
+        h["reference_note"],
         h["proof_file"] or "Reference Logged",
-        h["paused_at"], h["resumed_at"] or "Still Awaiting Approval",
+        h["paused_at"],
+        h["resumed_at"] or "Still Awaiting Approval",
         h["working_mins_held"],
         f"{h['paused_by_name']} ({h['paused_by_email']})",
         f"{h['resumed_by_name']} ({h['resumed_by_email']})".strip(" ()"),
@@ -2731,15 +3045,27 @@ def export_pmc_pack():
   writer.writerow(["SECTION 4: WEEKLY NETWORK & WEBSITE CHECK LOG"])
   writer.writerow(["Date/Time", "Check Type", "Target", "Location", "Status", "Checked By", "Findings"])
   for c in ops_checks:
-    writer.writerow([c["checked_at"], c["check_type"], c["target_name"], c["location"], c["status"], f"{c['checked_by_name']} ({c['checked_by_email']})", c["findings"]])
+    writer.writerow([
+        c["checked_at"],
+        c["check_type"],
+        c["target_name"],
+        c["location"],
+        c["status"],
+        f"{c['checked_by_name']} ({c['checked_by_email']})",
+        c["findings"],
+    ])
   writer.writerow([])
 
   writer.writerow(["SECTION 5: MONTHLY PREVENTIVE MAINTENANCE & DOCUMENTATION AUDIT"])
   writer.writerow(["Month", "Location", "Scheduled", "Completed", "Deferred", "Deferral Reason", "Endpoint AV", "Docs Audited", "Recorded By"])
   for p in pm_records:
     writer.writerow([
-        p["month_label"], p["location"], p["scheduled_count"], p["completed_count"],
-        p["deferred_count"], p["deferral_reason"],
+        p["month_label"],
+        p["location"],
+        p["scheduled_count"],
+        p["completed_count"],
+        p["deferred_count"],
+        p["deferral_reason"],
         "Yes" if p["endpoint_av_verified"] else "No",
         "Yes" if p["docs_audited"] else "No",
         f"{p['recorded_by_name']} ({p['recorded_by_email']})",
@@ -2750,8 +3076,12 @@ def export_pmc_pack():
   writer.writerow(["Vendor", "Ticket Ref", "Issue Summary", "Target Date", "Status", "Last Follow-Up", "Logged By"])
   for v in vendor_issues:
     writer.writerow([
-        v["vendor_name"], v["ticket_code"], v["issue_summary"],
-        v["target_date"], v["status"], v["last_followup_at"],
+        v["vendor_name"],
+        v["ticket_code"],
+        v["issue_summary"],
+        v["target_date"],
+        v["status"],
+        v["last_followup_at"],
         f"{v['logged_by_name']} ({v['logged_by_email']})",
     ])
 

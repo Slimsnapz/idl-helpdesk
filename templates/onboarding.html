@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container py-4" style="max-width: 860px;">
+  <h3 class="mb-1">Staff Onboarding Request</h3>
+  <p class="text-muted mb-4">Submit new-joiner account and hardware requirements to IT Support.</p>
+
+  <form method="post" action="{{ url_for('onboarding') }}" class="card p-4 shadow-sm">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label">Surname &amp; First Name *</label>
+        <input type="text" name="full_name" class="form-control" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Department *</label>
+        <select name="department" class="form-select" required>
+          {% for d in departments %}
+            <option value="{{ d }}">{{ d }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Job Role *</label>
+        <input type="text" name="job_role" class="form-control" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Date of Employment *</label>
+        <input type="date" name="employment_date" class="form-control" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Personal Email *</label>
+        <input type="email" name="personal_email" class="form-control" required>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Phone Number</label>
+        <input type="text" name="phone" class="form-control">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Branch / Location *</label>
+        <select name="location" class="form-select" required>
+          {% for loc in locations %}
+            <option value="{{ loc }}">{{ loc }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label">Odoo Reference User (Access Template)</label>
+        <input type="text" name="odoo_reference_user" class="form-control" placeholder="e.g. Mangai Gyang">
+      </div>
+    </div>
+
+    <hr class="my-4">
+    <h6 class="mb-2">Accounts to Provision</h6>
+    <div class="d-flex flex-wrap gap-4 mb-3">
+      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="create_email" value="1" checked> Google Workspace Email</label>
+      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="create_odoo" value="1" checked> Odoo Account</label>
+    </div>
+
+    <h6 class="mb-2">Hardware Requested (Any Combination)</h6>
+    <div class="row g-2 mb-3">
+      {% for item in ["Laptop", "Smartphone", "Tablet", "Peripherals", "None"] %}
+        <div class="col-6 col-md-4">
+          <label class="form-check-label">
+            <input class="form-check-input me-1" type="checkbox" name="hardware_items" value="{{ item }}"> {{ item }}
+          </label>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-4">
+        <label class="form-label">Quantity (if hardware selected)</label>
+        <input type="number" name="hardware_qty" min="0" value="1" class="form-control">
+      </div>
+      <div class="col-md-8">
+        <label class="form-label">Snipe-IT Tag / Loaner / Notes</label>
+        <input type="text" name="hardware_notes" class="form-control" placeholder="Optional asset tag, expected checkin date, or remarks">
+      </div>
+    </div>
+
+    <div class="mt-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Submit Onboarding Request</button>
+      <a href="{{ url_for('index') }}" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

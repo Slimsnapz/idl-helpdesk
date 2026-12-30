@@ -143,7 +143,95 @@
                             </div>
                         </div>
                     </div>
+					
+					{% if can_manage_hr_requests %}
+					<div id="hrLifecyclePanel" class="card p-3 mt-3 d-none border-primary-subtle">
+					  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+					    <strong>HR Lifecycle Action</strong>
+					    <div class="btn-group" role="group" aria-label="Onboarding or Offboarding">
+					      <input type="radio" class="btn-check" name="hr_mode" id="hrModeOnboard" value="onboarding" checked>
+					      <label class="btn btn-outline-primary btn-sm" for="hrModeOnboard">Onboarding (New Joiner)</label>
+					
+					      <input type="radio" class="btn-check" name="hr_mode" id="hrModeOffboard" value="offboarding">
+					      <label class="btn btn-outline-danger btn-sm" for="hrModeOffboard">Offboarding (Exit / Deactivate)</label>
+					    </div>
+					  </div>
+					
+					  <!-- Onboarding Multi-Select -->
+					  <div id="hrOnboardFields">
+					    <div class="row g-2 mb-2">
+					      <div class="col-md-6">
+					        <label class="form-label small mb-1">Personal Email</label>
+					        <input type="email" name="hr_personal_email" class="form-control form-control-sm" placeholder="e.g. staff@gmail.com">
+					      </div>
+					      <div class="col-md-6">
+					        <label class="form-label small mb-1">Odoo Reference User</label>
+					        <input type="text" name="hr_odoo_ref" class="form-control form-control-sm" placeholder="e.g. Mangai Gyang">
+					      </div>
+					    </div>
+					    <label class="form-label small mb-1">Hardware Bundle (Select all that apply)</label>
+					    <div class="d-flex flex-wrap gap-3 mb-2">
+					      {% for hw in ["Laptop", "Smartphone", "Tablet", "Peripherals", "None"] %}
+					        <label class="form-check-label small">
+					          <input type="checkbox" class="form-check-input me-1" name="hr_hardware" value="{{ hw }}"> {{ hw }}
+					        </label>
+					      {% endfor %}
+					    </div>
+					    <div class="d-flex flex-wrap gap-3 small">
+					      <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="hr_create_email" value="1" checked> Create Google Workspace Email</label>
+					      <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="hr_create_odoo" value="1" checked> Create Odoo Account</label>
+					    </div>
+					  </div>
+					
+					  <!-- Offboarding Checklist -->
+					  <div id="hrOffboardFields" class="d-none">
+					    <div class="row g-2 mb-2">
+					      <div class="col-md-6">
+					        <label class="form-label small mb-1">Official Email to Deactivate</label>
+					        <input type="email" name="hr_work_email" class="form-control form-control-sm" placeholder="name@idlgroup.com.ng">
+					      </div>
+					      <div class="col-md-6">
+					        <label class="form-label small mb-1">HR / Manager Requester</label>
+					        <input type="text" name="hr_requester" class="form-control form-control-sm">
+					      </div>
+					    </div>
+					    <div class="d-flex flex-wrap gap-3 small">
+					      <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="hr_deact_email" value="1" checked> Deactivate Email</label>
+					      <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="hr_deact_odoo" value="1" checked> Deactivate Odoo</label>
+					      <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" name="hr_assets_returned" value="1"> Snipe-IT Assets Checked In</label>
+					    </div>
+					  </div>
+					</div>
+					
+					<script>
+					  (function () {
+					    const panel = document.getElementById("hrLifecyclePanel");
+					    const onboardRadio = document.getElementById("hrModeOnboard");
+					    const offboardRadio = document.getElementById("hrModeOffboard");
+					    const onboardBox = document.getElementById("hrOnboardFields");
+					    const offboardBox = document.getElementById("hrOffboardFields");
+					    if (!panel || !onboardRadio || !offboardRadio) return;
+					
+					    function syncMode() {
+					      const isOff = offboardRadio.checked;
+					      onboardBox.classList.toggle("d-none", isOff);
+					      offboardBox.classList.toggle("d-none", !isOff);
+					    }
+					    onboardRadio.addEventListener("change", syncMode);
+					    offboardRadio.addEventListener("change", syncMode);
+					
+					    document.addEventListener("click", function (e) {
+					      const card = e.target.closest("[data-category], .category-card, button, a");
+					      const txt = (card && card.textContent || "").toLowerCase();
+					      if (txt.includes("onboarding") && txt.includes("offboarding")) {
+					        panel.classList.remove("d-none");
+					      }
+					    });
+					  })();
+					</script>
+					{% endif %}
 
+					
                     <!-- Context B: Physical Device Selection (Shown ONLY for Hardware, Network, Work Tools & General IT) -->
                     <div id="deviceSelectionSection" class="mb-4">
                         <label class="form-label small fw-semibold mb-2">Which device has this issue? (Select one) *</label>

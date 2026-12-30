@@ -46,6 +46,23 @@
                         <i class="bi bi-search me-1" style="color: #398897;"></i>Track Ticket
                     </a>
                 </li>
+                {% if can_manage_hr_requests %}
+                <li class="nav-item">
+                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'onboarding' else '' }}" href="{{ url_for('onboarding') }}">
+                        <i class="bi bi-person-plus me-1" style="color: #398897;"></i>Onboarding
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'offboarding' else '' }}" href="{{ url_for('offboarding') }}">
+                        <i class="bi bi-person-dash me-1" style="color: #dc3545;"></i>Offboarding
+                    </a>
+                </li>
+                {% endif %}
+                <li class="nav-item">
+                    <button type="button" class="btn btn-link nav-link px-2" data-bs-toggle="modal" data-bs-target="#tutorialModal">
+                        <i class="bi bi-question-circle me-1" style="color: #398897;"></i>Guide
+                    </button>
+                </li>
                 {% if session.get('admin_role') in ('it_staff', 'super_admin') %}
                 <li class="nav-item">
                     <a class="btn btn-sm btn-ff-primary px-3 ms-lg-1" href="{{ url_for('admin') }}">
@@ -95,5 +112,41 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<div class="modal fade" id="tutorialModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Quick Helpdesk Guide</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small">
+        <ol class="mb-0">
+          <li class="mb-2"><strong>New Ticket:</strong> Log IT faults, link Snipe-IT assets, and track SLA progress.</li>
+          <li class="mb-2"><strong>Onboarding:</strong> HR submits new joiners, Odoo reference users, and hardware combos (laptop, phone, tablet, or mix).</li>
+          <li class="mb-2"><strong>Offboarding:</strong> Request email &amp; Odoo deactivation and record Snipe-IT asset returns.</li>
+          <li><strong>Track Ticket:</strong> Check status updates and replies using your <code>IDL-XXXX</code> code.</li>
+        </ol>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="dismissTutorialBtn" class="btn btn-primary btn-sm" data-bs-dismiss="modal">Got it</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const btn = document.getElementById("dismissTutorialBtn");
+    if (btn) {
+      btn.addEventListener("click", function () {
+        fetch("{{ url_for('tutorial_seen') }}", { method: "POST" }).catch(() => {});
+      });
+    }
+    {% if show_tutorial %}
+    const el = document.getElementById("tutorialModal");
+    if (el && window.bootstrap) new bootstrap.Modal(el).show();
+    {% endif %}
+  });
+</script>
 </body>
 </html>

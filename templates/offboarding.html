@@ -25,6 +25,7 @@
       <div class="col-md-6">
         <label class="form-label">Last Working Day *</label>
         <input type="date" name="last_working_day" class="form-control" required>
+        <div class="form-text">Browser date picker format; IDL records follow WAT (DD/MM/YYYY).</div>
       </div>
       <div class="col-md-6">
         <label class="form-label">Branch / Location *</label>
@@ -43,14 +44,23 @@
     <hr class="my-4">
     <h6 class="mb-2">Required Actions</h6>
     <div class="d-flex flex-column gap-2 mb-3">
-      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="deactivate_email" value="1" checked> Deactivate Google Workspace Email</label>
-      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="deactivate_odoo" value="1" checked> Deactivate Odoo Account</label>
-      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="assets_checked_in" value="1"> All Snipe-IT assets checked back in (or noted below)</label>
+      <label class="form-check-label d-flex align-items-center gap-2">
+        <input class="form-check-input mt-0" type="checkbox" name="deactivate_email" value="1" checked> Deactivate Google Workspace Email
+      </label>
+      <label class="form-check-label d-flex align-items-center gap-2">
+        <input class="form-check-input mt-0" type="checkbox" name="deactivate_odoo" value="1" checked> Deactivate Odoo Account
+      </label>
+      <label class="form-check-label d-flex align-items-center gap-2">
+        <input class="form-check-input mt-0" type="checkbox" name="assets_checked_in" value="1" id="assetsCheckedInInput"> All Snipe-IT assets checked back in (or noted below)
+      </label>
     </div>
 
     <div class="mb-3">
       <label class="form-label">Asset Recovery / Handover Notes</label>
       <textarea name="notes" rows="3" class="form-control" placeholder="Asset tags returned, missing/damaged items, forwarding notes..."></textarea>
+      <div class="form-text text-danger" id="assetReturnWarning">
+        Snipe-IT asset return is unchecked — note any pending tags or expected return dates above.
+      </div>
     </div>
 
     <div class="d-flex gap-2">
@@ -59,4 +69,15 @@
     </div>
   </form>
 </div>
+
+<script>
+(function () {
+  const cb = document.getElementById("assetsCheckedInInput");
+  const warn = document.getElementById("assetReturnWarning");
+  if (!cb || !warn) return;
+  const syncWarn = () => { warn.classList.toggle("d-none", cb.checked); };
+  cb.addEventListener("change", syncWarn);
+  syncWarn();
+})();
+</script>
 {% endblock %}

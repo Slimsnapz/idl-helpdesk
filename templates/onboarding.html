@@ -25,6 +25,7 @@
       <div class="col-md-6">
         <label class="form-label">Date of Employment *</label>
         <input type="date" name="employment_date" class="form-control" required>
+        <div class="form-text">Browser date picker format; IDL records follow WAT (DD/MM/YYYY).</div>
       </div>
       <div class="col-md-6">
         <label class="form-label">Personal Email *</label>
@@ -50,17 +51,25 @@
 
     <hr class="my-4">
     <h6 class="mb-2">Accounts to Provision</h6>
-    <div class="d-flex flex-wrap gap-4 mb-3">
-      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="create_email" value="1" checked> Google Workspace Email</label>
-      <label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="create_odoo" value="1" checked> Odoo Account</label>
+    <div class="row g-2 mb-3">
+      <div class="col-sm-6">
+        <label class="form-check-label d-flex align-items-center gap-2">
+          <input class="form-check-input mt-0" type="checkbox" name="create_email" value="1" checked> Google Workspace Email
+        </label>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-check-label d-flex align-items-center gap-2">
+          <input class="form-check-input mt-0" type="checkbox" name="create_odoo" value="1" checked> Odoo Account
+        </label>
+      </div>
     </div>
 
     <h6 class="mb-2">Hardware Requested (Any Combination)</h6>
     <div class="row g-2 mb-3">
       {% for item in ["Laptop", "Smartphone", "Tablet", "Peripherals", "None"] %}
         <div class="col-6 col-md-4">
-          <label class="form-check-label">
-            <input class="form-check-input me-1" type="checkbox" name="hardware_items" value="{{ item }}"> {{ item }}
+          <label class="form-check-label d-flex align-items-center gap-2">
+            <input class="form-check-input mt-0" type="checkbox" name="hardware_items" value="{{ item }}"> {{ item }}
           </label>
         </div>
       {% endfor %}

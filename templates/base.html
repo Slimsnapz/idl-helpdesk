@@ -32,46 +32,48 @@
 
         <div class="collapse navbar-collapse" id="mainNav">
             <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-2 small fw-medium">
-                <li class="nav-item d-none d-xl-block me-2">
-                    <span class="text-muted"><i class="bi bi-clock me-1" style="color: #56AF00;"></i>Support Hours: Mon–Fri, 07:30 – 16:00</span>
+                <li class="nav-item d-none d-xxl-block me-2">
+                    <span class="text-muted text-nowrap" title="Support Hours: Mon–Fri, 07:30 – 16:00">
+                        <i class="bi bi-clock me-1" style="color: #56AF00;"></i>Support Hours: Mon–Fri, 07:30 – 16:00
+                    </span>
                 </li>
                 {% if session.get('user_id') %}
                 <li class="nav-item">
-                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">
+                    <a class="nav-link px-2 text-nowrap {{ 'fw-bold text-dark border-bottom border-2 border-primary' if request.endpoint == 'index' else '' }}" href="{{ url_for('index') }}">
                         <i class="bi bi-plus-circle me-1" style="color: #398897;"></i>New Ticket
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'track' else '' }}" href="{{ url_for('track') }}">
+                    <a class="nav-link px-2 text-nowrap {{ 'fw-bold text-dark border-bottom border-2 border-primary' if request.endpoint == 'track' else '' }}" href="{{ url_for('track') }}">
                         <i class="bi bi-search me-1" style="color: #398897;"></i>Track Ticket
                     </a>
                 </li>
                 {% if can_manage_hr_requests %}
                 <li class="nav-item">
-                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'onboarding' else '' }}" href="{{ url_for('onboarding') }}">
+                    <a class="nav-link px-2 text-nowrap {{ 'fw-bold text-dark border-bottom border-2 border-primary' if request.endpoint == 'onboarding' else '' }}" href="{{ url_for('onboarding') }}">
                         <i class="bi bi-person-plus me-1" style="color: #398897;"></i>Onboarding
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link px-2 {{ 'fw-bold text-dark' if request.endpoint == 'offboarding' else '' }}" href="{{ url_for('offboarding') }}">
+                    <a class="nav-link px-2 text-nowrap {{ 'fw-bold text-dark border-bottom border-2 border-danger' if request.endpoint == 'offboarding' else '' }}" href="{{ url_for('offboarding') }}">
                         <i class="bi bi-person-dash me-1" style="color: #dc3545;"></i>Offboarding
                     </a>
                 </li>
                 {% endif %}
                 <li class="nav-item">
-                    <button type="button" class="btn btn-link nav-link px-2" data-bs-toggle="modal" data-bs-target="#tutorialModal">
+                    <button type="button" class="btn btn-link nav-link px-2 text-nowrap" data-bs-toggle="modal" data-bs-target="#tutorialModal">
                         <i class="bi bi-question-circle me-1" style="color: #398897;"></i>Guide
                     </button>
                 </li>
                 {% if session.get('admin_role') in ('it_staff', 'super_admin') %}
                 <li class="nav-item">
-                    <a class="btn btn-sm btn-ff-primary px-3 ms-lg-1" href="{{ url_for('admin') }}">
+                    <a class="btn btn-sm btn-ff-primary px-3 ms-lg-1 text-nowrap {{ 'border border-dark' if request.endpoint == 'admin' else '' }}" href="{{ url_for('admin') }}">
                         <i class="bi bi-speedometer2 me-1"></i>Command Center
                     </a>
                 </li>
                 {% endif %}
                 <li class="nav-item ms-lg-2">
-                    <a class="btn btn-sm btn-outline-secondary px-3" href="{{ url_for('logout') }}">
+                    <a class="btn btn-sm btn-outline-secondary px-3 text-nowrap" href="{{ url_for('logout') }}">
                         <i class="bi bi-box-arrow-right me-1"></i>Sign Out
                     </a>
                 </li>

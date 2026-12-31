@@ -415,6 +415,15 @@ def business_minutes_between(start_dt, end_dt):
   return total_mins
 
 
+def format_working_hours(avg_hours):
+  if avg_hours is None:
+    return "N/A"
+  mins = avg_hours * 60.0
+  if mins < 60:
+    return f"{int(round(mins))} working mins"
+  return f"{round(avg_hours, 1)} working hrs"
+
+
 def allowed_file(filename):
   return (
       "." in filename
@@ -1831,20 +1840,59 @@ def admin():
       else 100.0
   )
 
-  resolution_minutes = [
-      t["res_hours_taken"] * 60
+  resolution_hours = [
+      t["res_hours_taken"]
       for t in resolved_all
       if t["res_hours_taken"] is not None
   ]
-  if resolution_minutes:
-    avg_mins = sum(resolution_minutes) / len(resolution_minutes)
-    avg_resolution_str = (
-        f"{int(round(avg_mins))} working mins"
-        if avg_mins < 60
-        else f"{round(avg_mins / 60, 1)} working hrs"
+  avg_resolution_str = (
+      format_working_hours(sum(resolution_hours) / len(resolution_hours))
+      if resolution_hours
+      else "N/A"
+  )
+
+  cat_buckets = {}
+  for t in all_evaluated:
+    cat = t["category"] or "General IT Support"
+    b = cat_buckets.setdefault(
+        cat,
+        {
+            "category": cat,
+            "total": 0,
+            "open": 0,
+            "in_progress": 0,
+            "on_hold": 0,
+            "resolved": 0,
+            "res_hours": [],
+        },
     )
-  else:
-    avg_resolution_str = "N/A"
+    b["total"] += 1
+    if t["status"] == "Resolved":
+      b["resolved"] += 1
+      if t["res_hours_taken"] is not None:
+        b["res_hours"].append(t["res_hours_taken"])
+    elif t["status"] == "Pending Approval / Parts":
+      b["on_hold"] += 1
+    elif t["status"] == "In Progress":
+      b["in_progress"] += 1
+    else:
+      b["open"] += 1
+
+  category_breakdown = []
+  for cat, b in sorted(
+      cat_buckets.items(), key=lambda item: (-item[1]["total"], item[0])
+  ):
+    avg_h = (sum(b["res_hours"]) / len(b["res_hours"])) if b["res_hours"] else None
+    category_breakdown.append({
+        "category": cat,
+        "total": b["total"],
+        "open": b["open"],
+        "in_progress": b["in_progress"],
+        "on_hold": b["on_hold"],
+        "active": b["open"] + b["in_progress"] + b["on_hold"],
+        "resolved": b["resolved"],
+        "avg_resolution": format_working_hours(avg_h),
+    })
 
   db_locations = [
       row["location"]
@@ -1879,12 +1927,10 @@ def admin():
         ORDER BY total DESC
     """).fetchall()
 
-  category_stats = db.execute("""
-        SELECT category, COUNT(*) AS total
-        FROM tickets
-        GROUP BY category
-        ORDER BY total DESC
-    """).fetchall()
+  category_stats = [
+      {"category": item["category"], "total": item["total"]}
+      for item in category_breakdown
+  ]
 
   ops_checks = db.execute(
       "SELECT * FROM ops_checks ORDER BY id DESC LIMIT 20"
@@ -2002,6 +2048,7 @@ def admin():
       stats=stats,
       location_stats=location_stats,
       category_stats=category_stats,
+      category_breakdown=category_breakdown,
       repeat_assets=repeat_assets,
       repeat_device_list=repeat_device_list,
       ops_checks=ops_checks,

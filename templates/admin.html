@@ -139,76 +139,135 @@
             <div class="tab-pane fade show active" id="paneQueue">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-xl-4">
-                        <div class="kpi-tile kpi-teal h-100">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="kpi-label">Active Queue</div>
-                                    <div class="kpi-value mt-1" style="color: #398897;">{{ stats['active'] }}</div>
-                                    <div class="kpi-subtext">Total open, in-progress &amp; on-hold tickets</div>
+                        <a href="{{ url_for('admin', status='Active', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="text-decoration-none">
+                            <div class="kpi-tile kpi-teal h-100 {{ 'border border-2 border-primary' if status_filter == 'Active' else '' }}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="kpi-label">Active Queue</div>
+                                        <div class="kpi-value mt-1" style="color: #398897;">{{ stats['active'] }}</div>
+                                        <div class="kpi-subtext">Total open, in-progress &amp; on-hold tickets</div>
+                                    </div>
+                                    <span class="kpi-icon-badge"><i class="bi bi-layers-fill"></i></span>
                                 </div>
-                                <span class="kpi-icon-badge"><i class="bi bi-layers-fill"></i></span>
                             </div>
-                        </div>
+                        </a>
                     </div>
                     <div class="col-sm-6 col-xl-4">
-                        <div class="kpi-tile kpi-crimson h-100">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="kpi-label">Open / Unassigned</div>
-                                    <div class="kpi-value mt-1" style="color: #E02674;">{{ stats['open'] }}</div>
-                                    <div class="kpi-subtext">Awaiting initial acknowledgement</div>
+                        <a href="{{ url_for('admin', status='Open', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="text-decoration-none">
+                            <div class="kpi-tile kpi-crimson h-100 {{ 'border border-2 border-danger' if status_filter == 'Open' else '' }}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="kpi-label">Open / Unassigned</div>
+                                        <div class="kpi-value mt-1" style="color: #E02674;">{{ stats['open'] }}</div>
+                                        <div class="kpi-subtext">Awaiting initial acknowledgement</div>
+                                    </div>
+                                    <span class="kpi-icon-badge"><i class="bi bi-exclamation-circle-fill"></i></span>
                                 </div>
-                                <span class="kpi-icon-badge"><i class="bi bi-exclamation-circle-fill"></i></span>
                             </div>
-                        </div>
+                        </a>
                     </div>
                     <div class="col-sm-6 col-xl-4">
-                        <div class="kpi-tile kpi-amber h-100">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="kpi-label">In Progress</div>
-                                    <div class="kpi-value mt-1" style="color: #EB7B00;">{{ stats['in_progress'] }}</div>
-                                    <div class="kpi-subtext">Actively being diagnosed or resolved</div>
+                        <a href="{{ url_for('admin', status='In Progress', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="text-decoration-none">
+                            <div class="kpi-tile kpi-amber h-100 {{ 'border border-2 border-warning' if status_filter == 'In Progress' else '' }}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="kpi-label">In Progress</div>
+                                        <div class="kpi-value mt-1" style="color: #EB7B00;">{{ stats['in_progress'] }}</div>
+                                        <div class="kpi-subtext">Actively being diagnosed or resolved</div>
+                                    </div>
+                                    <span class="kpi-icon-badge"><i class="bi bi-tools"></i></span>
                                 </div>
-                                <span class="kpi-icon-badge"><i class="bi bi-tools"></i></span>
                             </div>
-                        </div>
+                        </a>
                     </div>
                     <div class="col-sm-6 col-xl-4">
-                        <div class="kpi-tile kpi-plum h-100">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="kpi-label">On Hold (Approval / Parts)</div>
-                                    <div class="kpi-value mt-1" style="color: #68266C;">{{ stats['on_hold'] }}</div>
-                                    <div class="kpi-subtext">SLA timer paused with verified proof</div>
+                        <a href="{{ url_for('admin', status='Pending Approval / Parts', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="text-decoration-none">
+                            <div class="kpi-tile kpi-plum h-100 {{ 'border border-2 border-info' if status_filter == 'Pending Approval / Parts' else '' }}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="kpi-label">On Hold (Approval / Parts)</div>
+                                        <div class="kpi-value mt-1" style="color: #68266C;">{{ stats['on_hold'] }}</div>
+                                        <div class="kpi-subtext">SLA timer paused with verified proof</div>
+                                    </div>
+                                    <span class="kpi-icon-badge"><i class="bi bi-pause-circle-fill"></i></span>
                                 </div>
-                                <span class="kpi-icon-badge"><i class="bi bi-pause-circle-fill"></i></span>
                             </div>
-                        </div>
+                        </a>
                     </div>
                     <div class="col-sm-6 col-xl-4">
-                        <div class="kpi-tile kpi-crimson h-100">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="kpi-label">Overdue Net SLA</div>
-                                    <div class="kpi-value mt-1 text-danger">{{ stats['overdue'] }}</div>
-                                    <div class="kpi-subtext">Exceeded working-hours target</div>
+                        <a href="{{ url_for('admin', status='Overdue', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="text-decoration-none">
+                            <div class="kpi-tile kpi-crimson h-100 {{ 'border border-2 border-danger' if status_filter == 'Overdue' else '' }}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="kpi-label">Overdue Net SLA</div>
+                                        <div class="kpi-value mt-1 text-danger">{{ stats['overdue'] }}</div>
+                                        <div class="kpi-subtext">Exceeded working-hours target</div>
+                                    </div>
+                                    <span class="kpi-icon-badge"><i class="bi bi-alarm-fill"></i></span>
                                 </div>
-                                <span class="kpi-icon-badge"><i class="bi bi-alarm-fill"></i></span>
                             </div>
-                        </div>
+                        </a>
                     </div>
                     <div class="col-sm-6 col-xl-4">
-                        <div class="kpi-tile kpi-green h-100">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <div class="kpi-label">Resolved Archive</div>
-                                    <div class="kpi-value mt-1" style="color: #56AF00;">{{ stats['resolved'] }}</div>
-                                    <div class="kpi-subtext">Completed &amp; documented tickets</div>
+                        <a href="{{ url_for('admin', status='Resolved', location=location_filter, department=department_filter, category=category_filter, handler=handler_filter) }}" class="text-decoration-none">
+                            <div class="kpi-tile kpi-green h-100 {{ 'border border-2 border-success' if status_filter == 'Resolved' else '' }}">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="kpi-label">Resolved Archive</div>
+                                        <div class="kpi-value mt-1" style="color: #56AF00;">{{ stats['resolved'] }}</div>
+                                        <div class="kpi-subtext">Click to view resolved &bull; Avg {{ stats['avg_resolution'] }}</div>
+                                    </div>
+                                    <span class="kpi-icon-badge"><i class="bi bi-check-circle-fill"></i></span>
                                 </div>
-                                <span class="kpi-icon-badge"><i class="bi bi-check-circle-fill"></i></span>
                             </div>
-                        </div>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Separated Categories & Resolution Times Table -->
+                <div class="card p-3 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <h6 class="fw-bold mb-0" style="color: #398897;">
+                            <i class="bi bi-grid-3x3-gap me-1"></i>Issues by Category &amp; Avg Resolution (Mon–Fri 07:30–16:00, Net of Holds)
+                        </h6>
+                        {% if category_filter != 'All' or status_filter != 'Active' %}
+                        <a href="{{ url_for('admin') }}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.78rem;">Reset Filters</a>
+                        {% endif %}
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle small mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Category</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end">Active</th>
+                                    <th class="text-end">Resolved</th>
+                                    <th class="text-end">Avg Resolution</th>
+                                    <th class="text-end">Filter</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in category_breakdown %}
+                                <tr class="{{ 'table-active' if category_filter == item.category else '' }}">
+                                    <td class="fw-medium">
+                                        <a href="{{ url_for('admin', status=status_filter, location=location_filter, department=department_filter, category=item.category, handler=handler_filter) }}" class="text-decoration-none text-dark">
+                                            {{ item.category }}
+                                        </a>
+                                    </td>
+                                    <td class="text-end">{{ item.total }}</td>
+                                    <td class="text-end">{{ item.active }}</td>
+                                    <td class="text-end text-success fw-semibold">{{ item.resolved }}</td>
+                                    <td class="text-end text-muted">{{ item.avg_resolution }}</td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex gap-1">
+                                            <a href="{{ url_for('admin', status='Active', location=location_filter, department=department_filter, category=item.category, handler=handler_filter) }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.74rem;">Active</a>
+                                            <a href="{{ url_for('admin', status='Resolved', location=location_filter, department=department_filter, category=item.category, handler=handler_filter) }}" class="btn btn-sm btn-outline-success py-0 px-2" style="font-size: 0.74rem;">View Resolved</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
@@ -298,11 +357,21 @@
                 <!-- Scannable Ticket Feed -->
                 {% if tickets %}
                     {% for t in tickets %}
-                    <div class="ticket-row-card p-3 mb-3 {{ 'border-danger' if t['is_overdue'] else ('border-info' if t['status'] == 'Pending Approval / Parts' else '') }}">
+                    {% set is_resolved = (t['status'] == 'Resolved') %}
+                    <div class="ticket-row-card p-3 mb-3 {{ 'border-danger' if t['is_overdue'] else ('border-info' if t['status'] == 'Pending Approval / Parts' else ('border-success' if is_resolved else '')) }}">
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                             <div>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    {% if is_resolved %}
+                                    <button type="button"
+                                            class="btn btn-link p-0 fw-bold text-success text-decoration-underline open-resolved-modal"
+                                            style="font-size: 1.05rem;"
+                                            data-ticket-idx="{{ loop.index0 }}">
+                                        {{ t['ticket_code'] }}
+                                    </button>
+                                    {% else %}
                                     <span class="fw-bold" style="color: #398897; font-size: 1.05rem;">{{ t['ticket_code'] }}</span>
+                                    {% endif %}
                                     <span class="fw-semibold">{{ t['category'] }}</span>
                                     <span class="badge {{ 'bg-danger' if t['priority'] == 'High' else ('bg-warning text-dark' if t['priority'] == 'Medium' else 'bg-secondary') }}">{{ t['priority'] }}</span>
 
@@ -338,14 +407,14 @@
                                 <div class="small text-muted">
                                     <i class="bi bi-person me-1"></i><strong>{{ t['staff_name'] }}</strong> ({{ t['staff_email'] }})
                                     {% if t.get('staff_phone') %}
-                                    • <a href="tel:{{ t['staff_phone'] }}" class="text-decoration-none fw-semibold" style="color: #398897;"><i class="bi bi-telephone-fill me-1"></i>{{ t['staff_phone'] }}</a>
+                                    &bull; <a href="tel:{{ t['staff_phone'] }}" class="text-decoration-none fw-semibold" style="color: #398897;"><i class="bi bi-telephone-fill me-1"></i>{{ t['staff_phone'] }}</a>
                                     {% endif %}
-                                    • {{ t['department'] }} • <strong>{{ t['location'] }}</strong>
+                                    &bull; {{ t['department'] }} &bull; <strong>{{ t['location'] }}</strong>
                                     {% if t['device_summary'] or t['asset_tag'] %}
-                                    • <span class="text-dark"><i class="bi bi-laptop me-1"></i>{{ t['device_summary'] or t['asset_tag'] }}</span>
+                                    &bull; <span class="text-dark"><i class="bi bi-laptop me-1"></i>{{ t['device_summary'] or t['asset_tag'] }}</span>
                                     {% endif %}
                                     {% if t.get('loaner_asset_tag') %}
-                                    • <span class="badge bg-info text-dark">Loaner: {{ t['loaner_asset_tag'] }}</span>
+                                    &bull; <span class="badge bg-info text-dark">Loaner: {{ t['loaner_asset_tag'] }}</span>
                                     {% endif %}
                                 </div>
                             </div>
@@ -367,7 +436,15 @@
                                 </form>
                                 {% endif %}
 
-                                <span class="badge px-2 py-1 {{ 'badge-ff-resolved' if t['status'] == 'Resolved' else ('badge-ff-hold' if t['status'] == 'Pending Approval / Parts' else ('badge-ff-progress' if t['status'] == 'In Progress' else 'badge-ff-open')) }}">
+                                {% if is_resolved %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-success open-resolved-modal"
+                                        data-ticket-idx="{{ loop.index0 }}">
+                                    <i class="bi bi-eye me-1"></i>Inspect
+                                </button>
+                                {% endif %}
+
+                                <span class="badge px-2 py-1 {{ 'badge-ff-resolved' if is_resolved else ('badge-ff-hold' if t['status'] == 'Pending Approval / Parts' else ('badge-ff-progress' if t['status'] == 'In Progress' else 'badge-ff-open')) }}">
                                     {{ t['status'] }}
                                 </span>
 
@@ -382,7 +459,7 @@
                             <span class="text-truncate" style="max-width: 72%;">{{ t['description'] }}</span>
                             <span class="text-muted" style="font-size: 0.76rem;">
                                 Net IT: <strong>{{ t['hours_open'] }}h</strong> (Held: {{ t['hold_hours'] }}h)
-                                {% if t['handled_by_name'] %} • Handler: <strong>{{ t['handled_by_name'] }}</strong>{% endif %}
+                                {% if t['handled_by_name'] %} &bull; Handler: <strong>{{ t['handled_by_name'] }}</strong>{% endif %}
                             </span>
                         </div>
 
@@ -407,7 +484,7 @@
                                 {% for h in t['holds'] %}
                                 <div class="border-top py-1">
                                     <strong>{{ h['dependency_type'] }}</strong> — Ref: <code>{{ h['reference_note'] }}</code> | Paused: {{ h['paused_at'] }} ({{ h['paused_by_name'] }}) | Resumed: {{ h['resumed_at'] or 'Active Hold' }} ({{ h['working_mins_held'] }} mins)
-                                    {% if h['proof_file'] %} • <a href="{{ url_for('static', filename='uploads/' + h['proof_file']) }}" target="_blank">View Proof</a>{% endif %}
+                                    {% if h['proof_file'] %} &bull; <a href="{{ url_for('static', filename='uploads/' + h['proof_file']) }}" target="_blank">View Proof</a>{% endif %}
                                 </div>
                                 {% endfor %}
                             </div>
@@ -833,7 +910,46 @@
     </div>
 </div>
 
+<!-- Resolved Ticket Inspector Modal -->
+<div class="modal fade" id="resolvedTicketModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Resolved Ticket <span id="resModalCode" class="text-success"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body small">
+        <div class="row g-2 mb-3">
+          <div class="col-md-6"><strong>Staff:</strong> <span id="resModalStaff"></span></div>
+          <div class="col-md-6"><strong>Category:</strong> <span id="resModalCategory"></span></div>
+          <div class="col-md-6"><strong>Branch / Dept:</strong> <span id="resModalLocation"></span></div>
+          <div class="col-md-6"><strong>Resolved At:</strong> <span id="resModalResolvedAt"></span></div>
+          <div class="col-md-6"><strong>Handled By:</strong> <span id="resModalHandler"></span></div>
+          <div class="col-md-6"><strong>Net Resolution:</strong> <span id="resModalNetHrs"></span></div>
+        </div>
+        <div class="mb-3">
+          <div class="fw-bold mb-1">Issue Description</div>
+          <div class="p-3 rounded bg-light border" id="resModalDesc" style="white-space: pre-line;"></div>
+        </div>
+        <div class="mb-3">
+          <div class="fw-bold mb-1">Resolution Notes</div>
+          <div class="p-3 rounded bg-success-subtle border border-success-subtle" id="resModalNotes" style="white-space: pre-line;"></div>
+        </div>
+        <div id="resModalMessagesWrap" class="d-none">
+          <div class="fw-bold mb-1">Conversation Thread</div>
+          <div id="resModalMessages" class="d-flex flex-column gap-2"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
+const ADMIN_TICKETS = {{ tickets | tojson }};
+
 document.querySelectorAll('.toggle-pw').forEach(function(btn) {
     btn.addEventListener('click', function() {
         const input = document.getElementById(this.getAttribute('data-target'));
@@ -849,6 +965,44 @@ document.querySelectorAll('.status-selector').forEach(function(sel) {
         const box = document.getElementById(this.getAttribute('data-hold-box'));
         if (!box) return;
         box.classList.toggle('d-none', this.value !== 'Pending Approval / Parts');
+    });
+});
+
+document.querySelectorAll('.open-resolved-modal').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        const idx = Number(this.getAttribute('data-ticket-idx'));
+        const t = ADMIN_TICKETS[idx];
+        if (!t) return;
+
+        document.getElementById('resModalCode').textContent = t.ticket_code || '';
+        document.getElementById('resModalStaff').textContent = `${t.staff_name || ''} (${t.staff_email || ''})`;
+        document.getElementById('resModalCategory').textContent = t.category || '';
+        document.getElementById('resModalLocation').textContent = `${t.location || ''} • ${t.department || ''}`;
+        document.getElementById('resModalResolvedAt').textContent = t.resolved_at || t.updated_at || '-';
+        document.getElementById('resModalHandler').textContent = t.handled_by_name || 'IT Support';
+        document.getElementById('resModalNetHrs').textContent = `${t.hours_open ?? 0}h (Held: ${t.hold_hours ?? 0}h)`;
+        document.getElementById('resModalDesc').textContent = t.description || '';
+        document.getElementById('resModalNotes').textContent = t.resolution_notes || 'No resolution notes recorded.';
+
+        const msgsWrap = document.getElementById('resModalMessagesWrap');
+        const msgsBox = document.getElementById('resModalMessages');
+        msgsBox.innerHTML = '';
+        if (Array.isArray(t.messages) && t.messages.length) {
+            msgsWrap.classList.remove('d-none');
+            t.messages.forEach(function(m) {
+                const div = document.createElement('div');
+                div.className = 'p-2 px-3 rounded border bg-light';
+                div.innerHTML = `<div class="d-flex justify-content-between text-muted mb-1" style="font-size:0.75rem;"><strong>${m.sender_name || ''}</strong><span>${m.created_at || ''}</span></div><div>${m.message || ''}</div>`;
+                msgsBox.appendChild(div);
+            });
+        } else {
+            msgsWrap.classList.add('d-none');
+        }
+
+        const modalEl = document.getElementById('resolvedTicketModal');
+        if (modalEl && window.bootstrap) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
     });
 });
 </script>
